@@ -67,14 +67,18 @@ header p{margin:2px 0 0;color:var(--muted)}
 
 /* แบ่งงาน */
 .people{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-.person{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:5px 8px 5px 10px;cursor:pointer;user-select:none;background:var(--card);font-weight:600;transition:border-color .15s,background .15s}
-.person:hover{border-color:var(--blue-line)}
-.person input{accent-color:var(--blue);width:16px;height:16px;margin:0}
-.person .c{font-size:12px;font-weight:600;color:var(--faint);background:var(--soft);border-radius:999px;padding:0 8px;line-height:20px}
-.person:has(input:checked){border-color:var(--blue-line);background:var(--blue-soft)}
-.person:has(input:checked) .c{color:#fff;background:var(--blue)}
-.person .x{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--faint);cursor:pointer}
-.person .x:hover{color:var(--red)}
+/* ปุ่มรายชื่อ (พี่ปอนด์ขอแต่งใหม่ 04/12/2026): ช่องติ๊กวาดเอง ตัวเลขงานเป็นตัวหนังสือจาง ไม่เป็นก้อนสีทึบ
+   ปุ่ม × ของชื่อที่เพิ่มเองเป็นสีเทา ชี้แล้วมีพื้นวงกลมเทาอ่อน ไม่เปลี่ยนเป็นแดง */
+.person{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 10px;cursor:pointer;user-select:none;background:var(--card);font-weight:600;color:var(--muted);transition:border-color .15s,background .15s,color .15s,box-shadow .15s}
+.person:hover{border-color:var(--blue-line);box-shadow:0 1px 4px rgba(20,98,196,.08)}
+.person input{appearance:none;-webkit-appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid #b8c2d3;border-radius:6px;background:var(--card) center/12px 12px no-repeat;cursor:pointer;transition:background-color .15s,border-color .15s}
+.person input:checked{background-color:var(--blue);border-color:var(--blue);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.person input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.person .c{font-size:13px;font-weight:400;color:var(--faint);background:none;padding:0;line-height:1}
+.person:has(input:checked){border-color:var(--blue-line);background:var(--blue-soft);color:var(--ink)}
+.person:has(input:checked) .c{color:var(--blue);background:none}
+.person .x{display:grid;place-items:center;width:20px;height:20px;margin:0 -6px 0 -2px;border:0;border-radius:50%;background:none;padding:0;font-size:15px;line-height:1;color:var(--faint);cursor:pointer}
+.person .x:hover{background:rgba(27,35,51,.08);color:var(--ink)}
 .add{display:flex;gap:8px;margin:0 0 4px}
 input[type=text],select{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 input[type=text]{flex:1;min-width:0}
@@ -131,3 +135,13 @@ button.ghost svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;
 .tbl.per tr.sum td{font-weight:700;background:var(--soft)}
 #chips .group .wrap{margin-top:0}
 @media (max-width:640px){button.ghost svg{display:none}button.ghost .nw{display:block}}
+/* งานรายคนพับได้ (พี่ปอนด์ 04/12/2026) หัวเป็นแถบกดได้ มีลูกศรหมุนตอนกาง */
+details.per>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:10px 16px;user-select:none}
+details.per>summary::-webkit-details-marker{display:none}
+details.per>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;margin-right:4px}
+details.per[open]>summary::before{transform:rotate(45deg)}
+details.per>summary .gl{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
+details.per>summary .cnt{font-size:14px;color:var(--muted)}
+details.per>summary:hover{border-color:var(--blue-line)}
+details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#chips details.per[open]>.wrap{margin-top:10px}

@@ -346,3 +346,13 @@ export function dayReport(p, rows) {
     people: [...per.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "th")),
   };
 }
+
+/* ลำดับคอลัมน์แบบ Template (พี่ปอนด์ 04/12/2026): Contract Code กับ 5 คอลัมน์ของทีมนำหน้า แล้วต่อคอลัมน์ที่เหลือตามลำดับเดิม
+   Moved Out Date กับ Moved Out Round อยู่ท้ายสุดเสมอ ; คืนลำดับเลขคอลัมน์เดิม ใช้ตอนเขียนไฟล์ ตัวอ่านหาคอลัมน์ตามชื่อจึงไม่กระทบ */
+export function templateOrder(header) {
+  const first = [COL.key, ...CARRY].map((c) => findCol(header, c)).filter((i) => i >= 0);
+  const last = [COL.moved, COL.round].map((c) => findCol(header, c)).filter((i) => i >= 0);
+  const taken = new Set([...first, ...last]);
+  return [...first, ...header.map((_, i) => i).filter((i) => !taken.has(i)), ...last];
+}
+export const reorder = (header, rows, order) => ({ header: order.map((i) => header[i]), rows: rows.map((r) => order.map((i) => (r[i] === undefined ? null : r[i]))) });

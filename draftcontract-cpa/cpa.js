@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
@@ -45,11 +45,14 @@ function sheetTable(ws, csv) {
   const first = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]).s.r + 1 : 1;
   const hi = aoa.findIndex((r) => r && r.some((v) => v != null && String(v).trim() !== ""));
   if (hi < 0) return null;
-  const header = aoa[hi].map((h) => (h == null ? "" : String(h).trim()));
-  while (header.length && header[header.length - 1] === "") header.pop();
+  const header0 = aoa[hi].map((h) => (h == null ? "" : String(h).trim()));
+  while (header0.length && header0[header0.length - 1] === "") header0.pop();
+  // คอลัมน์ ERROR มาจากไฟล์ Error ของหน้านี้ที่แก้แล้วใส่กลับมา ไม่ใช่ข้อมูล ตัดทิ้ง (พี่ปอนด์เจอติดไป History 04/12/2026)
+  const keep = header0.map((h, i) => (h.toUpperCase() === "ERROR" ? -1 : i)).filter((i) => i >= 0);
+  const header = keep.map((i) => header0[i]);
   const rows = [], rowNos = [];
   aoa.slice(hi + 1).forEach((r, i) => {
-    const out = (r || []).slice(0, header.length).map((v) => (csv ? cellFromCsv(v) : v));
+    const out = keep.map((k) => (r || [])[k]).map((v) => (v === undefined ? null : csv ? cellFromCsv(v) : v));
     while (out.length < header.length) out.push(null);
     if (!out.some((v) => v != null && String(v).trim() !== "")) return;
     rows.push(out);
@@ -245,10 +248,13 @@ function perTable(rep) {
   for (const o of rep.people) { sum.new += o.new; sum.total += o.total; sum.pending += o.pending; }
   const num = (v, cls) => el("td", { class: "num" + (v && cls ? " " + cls : "") }, fmt(v));
   const row = (o, total) => el("tr", { class: total ? "sum" : null }, el("td", {}, total ? "รวม" : o.name), num(o.new, "new"), num(o.total), num(o.pending, "warn"));
-  return el("div", { class: "group" }, el("div", { class: "gl" }, "งานรายคน"),
+  // พับไว้ก่อน อยากดูค่อยกาง (พี่ปอนด์ 04/12/2026) ; สรุปวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำสถานะกางไว้ใน S.perOpen ไม่ให้พับกลับเอง
+  const box = el("details", { class: "per", open: !!S.perOpen, ontoggle: (e) => { S.perOpen = e.currentTarget.open; } },
+    el("summary", {}, el("span", { class: "gl" }, "งานรายคน"), el("span", { class: "cnt" }, ` ${fmt(rep.people.length)} คน`)),
     el("div", { class: "wrap" }, el("table", { class: "tbl per" },
       el("thead", {}, el("tr", {}, ...PER_HEAD.map((h, i) => el("th", { class: i ? "num" : null }, h)))),
       el("tbody", {}, ...rep.people.map((o) => row(o)), row(sum, true)))));
+  return el("div", { class: "group" }, box);
 }
 
 function renderPeople() {
@@ -437,8 +443,11 @@ function saveBytes(u8, name) {
 
 export async function buildFile(p, res) {
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheetOf(p.draftHeader, res.rows), "Draft");
-  const bold = {};
+  // ไฟล์ผลเรียงคอลัมน์และใส่สีหัวแบบ Template (พี่ปอนด์ 04/12/2026)
+  const dr = reorder(p.draftHeader, res.rows, templateOrder(p.draftHeader));
+  const hi = reorder(p.historyHeader, p.historyRows, templateOrder(p.historyHeader));
+  XLSX.utils.book_append_sheet(wb, sheetOf(dr.header, dr.rows), "Draft");
+  const bold = {}, tones = { 1: { head: needCols("draft", dr.header) } };
   let sm = null;
   try { sm = summary(p, res.rows); } catch { sm = null; } // ไม่มีคอลัมน์ Submit Date to Draft ข้ามชีตนี้ (หน้าจอบอกไว้แล้ว)
   if (sm) {
@@ -446,10 +455,12 @@ export async function buildFile(p, res) {
     ws["!cols"] = [{ wch: 34 }, { wch: 26 }];
     XLSX.utils.book_append_sheet(wb, ws, "Summary");
     bold[2] = sm.boldRows.map((i) => i + 2);
+    tones[2] = { head: sm.header.map(() => "opt") };
   }
-  XLSX.utils.book_append_sheet(wb, sheetOf(p.historyHeader, p.historyRows), "History");
+  XLSX.utils.book_append_sheet(wb, sheetOf(hi.header, hi.rows), "History");
+  tones[sm ? 3 : 2] = { head: needCols("draft", hi.header) };
   const u8 = new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true }));
-  return addValidation(await styleHeaders(u8, bold), { 1: dvFor(p.draftHeader) });
+  return addValidation(await styleHeaders(u8, bold, tones), { 1: dvFor(dr.header) });
 }
 
 /* รูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เผื่ออยากได้รูปวันที่ชนไฟล์) วาดเองบน canvas ไม่ต้องพึ่งไลบรารีจับภาพหน้าจอ

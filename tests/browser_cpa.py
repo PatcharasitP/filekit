@@ -119,10 +119,10 @@ with sync_playwright() as pw:
     ck("แนบแล้วบอกขนาดไฟล์ใต้ช่อง ไม่ซ้ำชื่อไฟล์ (พี่ปอนด์ 04/12/2026)", [page.inner_text("#dropTask [data-file]") if page.is_visible("#dropTask [data-file]") else None, page.inner_text("#dropDraft [data-file]") if page.is_visible("#dropDraft [data-file]") else None], ["แนบแล้ว " + _size(TASK), "แนบแล้ว " + _size(DRAFT)])
     ck("ไม่มีบรรทัดท้ายหน้า (พี่ปอนด์สั่งเอาออก 04/12/2026)", page.locator("footer").count(), 0)
     ck("หัวช่องใส่ไฟล์ไม่มีเครื่องหมายถูกต่อท้าย (พี่ปอนด์ 04/12/2026)", page.evaluate("() => [...document.querySelectorAll('.drop .t')].map(e => getComputedStyle(e, '::after').content)"), ["none", "none"])
-    ck("ขั้นสรุปมี 3 กลุ่ม งาน ประวัติ และงานรายคน (พี่ปอนด์ 04/12/2026)", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])
+    ck("ขั้นสรุปมี 3 กลุ่ม งาน ประวัติ และงานรายคน (พี่ปอนด์ 04/12/2026)", page.locator("#chips .group > .gl, #chips .group > details > summary > .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])
     ck("ตัวเลขสรุป: 12 แถว งานเก่า 8 (6 มีคน + 2 ว่าง) ทำแล้ว 1 (Remark มีแค่ A002) ใหม่ 4 ยังไม่ทำ 11 History 3 (ประวัติเหลือการ์ดเดียว พี่สั่ง 04/12/2026)", chips(page), ["12", "4", "8", "1", "11", "3"])
     ck("การ์ดไม่มีบรรทัดเล็กใต้ตัวเลข (พี่สั่งแยกเป็นการ์ด)", page.locator("#chips .chip .s").count(), 0)
-    ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือน (พี่ปอนด์ 04/12/2026)", (page.locator("details").count(), page.locator("#notes p").count()), (0, 0))
+    ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือน (พี่ปอนด์ 04/12/2026)", (page.locator("details:not(.per)").count(), page.locator("#notes p").count()), (0, 0))
     names = page.locator("#people label").all_inner_texts()
     ck("รายชื่อจาก Assign เรียงตามจำนวน", [re.split(r"\d", n)[0].strip() for n in names], ["กิ๊ก", "ปีม", "น้อง"])
     ck("ค่าเริ่มต้นติ๊กทุกคน (พี่ปอนด์ 04/12/2026)", sorted(page.locator("#people input:checked").evaluate_all("els => els.map(e => e.value)")), sorted(["กิ๊ก", "ปีม", "น้อง"]))
@@ -160,6 +160,16 @@ with sync_playwright() as pw:
     name, out = download(page)
     ck("ชื่อไฟล์ที่โหลด", name, OUTNAME)
     print("\n━━ ④ข ตารางงานรายคนบนหน้าเว็บ ชุดเดียวกับรูป (พี่ปอนด์ 04/12/2026) ━━")
+    ck("งานรายคนพับไว้ก่อน ตารางยังไม่โชว์ (พี่ปอนด์ 04/12/2026)", (page.locator("#s2 details.per").count(), page.evaluate("() => !!document.querySelector('#s2 details.per')?.open"), page.is_visible("#s2 table.per")), (1, False, False))
+    ck("หัวที่พับบอกจำนวนคน", " ".join(page.inner_text("#s2 details.per > summary").split()), "งานรายคน 3 คน")
+    if page.locator("#s2 details.per > summary").count():
+        page.click("#s2 details.per > summary")
+    ck("กดหัวแล้วกางเห็นตาราง", page.is_visible("#s2 table.per"), True)
+    ck("ตัวเลขข้างชื่อไม่เป็นก้อนพื้นทึบ (พี่ปอนด์ 04/12/2026)", page.eval_on_selector("#people .person .c", "e => getComputedStyle(e).backgroundColor").replace(" ", "") in ("rgba(0,0,0,0)", "transparent"), True)
+    _sel = page.locator("#tbl tbody tr").first.locator("select")
+    _sel.select_option(_sel.input_value())  # เปลี่ยนชื่อในตาราง ทำให้สรุปวาดใหม่
+    page.locator("#people input").first.click(); page.locator("#people input").first.click()
+    ck("ติ๊กชื่อหรือเปลี่ยนคนแล้วยังกางอยู่ ไม่พับกลับเอง", page.is_visible("#s2 table.per"), True)
     ck("มีตารางงานรายคนในขั้นสรุป", page.locator("#s2 table.per").count(), 1)
     if page.locator("#s2 table.per").count():
         ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"])
@@ -184,8 +194,8 @@ with sync_playwright() as pw:
     D2 = datetime.datetime(2026, 12, 2)
     # Remark ว่าง: ปีม A001 A003 A006 , กิ๊ก A004 , น้อง A005 + N003 (แก้ชื่อเอง) , B001 B002 L001 N001 N002 ตามที่ตารางบนจอแบ่ง ; Submit Date to Draft ทุกแถว 02/12/2026
     cnt = {"ปีม": 3, "กิ๊ก": 1, "น้อง": 1}
-    _, drows = rows_of(wb["Draft"])
-    hidden = {str(r[0]).strip().upper(): r[-5] for r in drows if str(r[0]).strip().upper() in (code("B", 1), code("B", 2))}
+    dh, drows = rows_of(wb["Draft"])
+    hidden = {str(r[0]).strip().upper(): r[dh.index("Assign")] for r in drows if str(r[0]).strip().upper() in (code("B", 1), code("B", 2))}
     ck("งานเก่าที่ Assign ว่าง (B001 B002) ไม่โชว์ในตาราง แต่ในไฟล์มีชื่อแล้ว", (sorted(hidden), all(hidden.values()), any(k in pick for k in hidden)), (sorted([code("B", 1), code("B", 2)]), True, False))
     for v in list(pick.values()) + list(hidden.values()):
         cnt[v] += 1
@@ -200,21 +210,27 @@ with sync_playwright() as pw:
     ck("Summary แถวชื่อคนตัวหนาขนาดเท่าแถววันที่", (ws_sm.cell(row=2, column=1).font.sz, ws_sm.cell(row=3, column=1).font.sz), (12, 12))
     ck("วันที่ใน Summary รูปแบบ dd/mm/yyyy", ws_sm.cell(row=3, column=1).number_format, "dd/mm/yyyy")
     head, rows = rows_of(wb["Draft"])
-    ck("หัวชีต Draft = taskList 18 + 5", head[-5:] + [len(head)], ["Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA", 23])
+    TPL6 = ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"]
+    _tc = next(csv.reader(open(TASK, encoding="utf-8-sig")))
+    ck("ชีต Draft เรียงคอลัมน์แบบ Template 6 คอลัมน์หลักนำหน้า แล้วต่อ taskList (พี่ปอนด์ 04/12/2026)", head, TPL6 + [c for c in _tc if c != "Contract Code"])
+    A, D = head.index("Assign"), head.index("Date Assign")
     by = {str(r[0]).strip().upper(): r for r in rows}
     ck("Draft 12 แถว", len(rows), 12)
-    ck("A002 ค่าเดิม", by[code("A", 2)][-5:-2], ["กิ๊ก", "Done 02/12/26", datetime.datetime(2026, 12, 1)])
-    ck("A003 คีย์ตัวเล็กเว้นวรรคยังได้ ปีม", by[code("A", 3).upper()][-5], "ปีม")
-    ck("A004 คีย์ซ้ำได้ กิ๊ก", by[code("A", 4)][-5], "กิ๊ก")
+    ck("A002 ค่าเดิม", by[code("A", 2)][A:A + 3], ["กิ๊ก", "Done 02/12/26", datetime.datetime(2026, 12, 1)])
+    ck("A003 คีย์ตัวเล็กเว้นวรรคยังได้ ปีม", by[code("A", 3).upper()][A], "ปีม")
+    ck("A004 คีย์ซ้ำได้ กิ๊ก", by[code("A", 4)][A], "กิ๊ก")
     news = [by[code(p, n)] for p, n in [("L", 1), ("N", 1), ("N", 2), ("N", 3)]]
-    ck("งานใหม่ในไฟล์ตรงกับตารางบนจอ (มีน้อง 1 จากที่แก้เอง)", {code(p, n): by[code(p, n)][-5] for p, n in [("L", 1), ("N", 1), ("N", 2), ("N", 3)]}, pick)
-    ck("งานใหม่ Date Assign วันนี้", {r[-3] for r in news}, {datetime.datetime(TODAY.year, TODAY.month, TODAY.day)})
-    ck("B001 งานเก่าที่ Assign ว่าง ได้ชื่อพร้อม Date Assign วันนี้", (by[code("B", 1)][-5] is not None, by[code("B", 1)][-3]), (True, datetime.datetime(TODAY.year, TODAY.month, TODAY.day)))
-    ck("B002 ได้ชื่อด้วย", by[code("B", 2)][-5] is not None, True)
-    sd = wb["Draft"].cell(row=2, column=4)
+    ck("งานใหม่ในไฟล์ตรงกับตารางบนจอ (มีน้อง 1 จากที่แก้เอง)", {code(p, n): by[code(p, n)][A] for p, n in [("L", 1), ("N", 1), ("N", 2), ("N", 3)]}, pick)
+    ck("งานใหม่ Date Assign วันนี้", {r[D] for r in news}, {datetime.datetime(TODAY.year, TODAY.month, TODAY.day)})
+    ck("B001 งานเก่าที่ Assign ว่าง ได้ชื่อพร้อม Date Assign วันนี้", (by[code("B", 1)][A] is not None, by[code("B", 1)][D]), (True, datetime.datetime(TODAY.year, TODAY.month, TODAY.day)))
+    ck("B002 ได้ชื่อด้วย", by[code("B", 2)][A] is not None, True)
+    sd = wb["Draft"].cell(row=2, column=head.index("Start Date") + 1)
     ck("Start Date จาก CSV เป็นวันที่จริงไม่มีเวลา รูปแบบ dd/mm/yyyy", (sd.value, sd.number_format), (datetime.datetime(2026, 3, 1), "dd/mm/yyyy"))
     h1 = wb["Draft"].cell(row=1, column=1)
-    ck("หัวตารางตัวหนาพื้นฟ้าอ่อน ตัวหนังสือน้ำเงินเข้ม ไม่ใช้เขียว (พี่ปอนด์ 04/12/2026)", (h1.font.b, h1.fill.fgColor.rgb, h1.font.color.rgb), (True, "FFDCE9F8", "FF0F4A94"))
+    RED_H, GREY_H = ("FFFDECEC", "FFA80000"), ("FFF2F2F2", "FF5F5B57")
+    def tone1(c):
+        return (c.fill.fgColor.rgb if c.fill and c.fill.fill_type else None, c.font.color.rgb if c.font and c.font.color else None)
+    ck("หัวชีต Draft สีแบบ Template Contract Code แดง ที่เหลือเทา (พี่ปอนด์ 04/12/2026)", [tone1(c) for c in wb["Draft"][1]], [RED_H] + [GREY_H] * (len(head) - 1))
     ck("ฟอนต์หัวกับเนื้อขนาดเท่ากัน (Summary เคยหนาเล็กกว่า)", (h1.font.sz, wb["Draft"].cell(row=2, column=1).font.sz), (12, 12))
     ck("มีตัวกรองครอบทั้งตาราง", wb["Draft"].auto_filter.ref, "A1:W13")
     hh, hr = rows_of(wb["History"])
@@ -223,7 +239,8 @@ with sync_playwright() as pw:
     ck("ออกจาก Draft ครั้งแรก รอบ 1 ทุกแถว", [r[-1] for r in hr], [1, 1, 1])
     ck("History ค่า Assign Remark เดิม + วันที่ย้ายวันนี้", {(r[hh.index("Assign")], r[hh.index("Remark CPA")], r[-2]) for r in hr},
        {("กิ๊ก", "done 01/12/26", datetime.datetime(TODAY.year, TODAY.month, TODAY.day))})
-    ck("หัวชีต History ก็ฟ้าอ่อนแบบเดียวกัน", wb["History"].cell(row=1, column=1).fill.fgColor.rgb, "FFDCE9F8")
+    ck("หัวชีต History สีแบบเดียวกับ Draft", [tone1(c) for c in wb["History"][1]], [RED_H if c.value == "Contract Code" else GREY_H for c in wb["History"][1]])
+    ck("History เรียง 6 คอลัมน์หลักนำหน้าแบบ Draft", hh[:6], TPL6)
 
     print("\n━━ ⑤ รอบสอง: ใช้ไฟล์ผลรอบแรกเป็นไฟล์เดิม ━━")
     put(page, "#dropDraft", out)
@@ -233,12 +250,19 @@ with sync_playwright() as pw:
     wb2 = openpyxl.load_workbook(out2)
     h2, r2 = rows_of(wb2["Draft"])
     by2 = {str(r[0]).strip().upper(): r for r in r2}
-    ck("ชื่อคนรอบแรกติดมาครบ", [by2[k][-5] for k in sorted(by)], [by[k][-5] for k in sorted(by)])
+    ck("ชื่อคนรอบแรกติดมาครบ", [by2[k][h2.index("Assign")] for k in sorted(by)], [by[k][A] for k in sorted(by)])
     ck("History รอบสองยัง 3 แถว", wb2["History"].max_row - 1, 3)
 
     print("\n━━ ⑥ เพิ่มคนใหม่ได้ เอาออกได้ เว็บจำไว้รอบหน้า ━━")
     page.fill("#newName", "ฟ้า")
     page.press("#newName", "Enter")
+    _x = page.locator("#people .person .x")
+    ck("ชื่อที่เพิ่มเองมีปุ่ม ×", _x.count() >= 1, True)
+    if _x.count():
+        _x.first.hover()
+        _c = page.eval_on_selector("#people .person .x", "e => getComputedStyle(e).color").replace(" ", "")
+        ck("ชี้ปุ่ม × แล้วไม่เป็นสีแดง (พี่ปอนด์ 04/12/2026)", _c == "rgb(200,16,46)", False)
+        page.mouse.move(0, 0)
     ck("ชื่อใหม่ขึ้นและติ๊กให้แล้ว", page.is_checked("#people input[value='ฟ้า']"), True)
     page.reload()
     page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
@@ -259,7 +283,7 @@ with sync_playwright() as pw:
     ck("ตัวเลขสรุปเท่ากับ csv", chips(page), ["12", "4", "8", "1", "11", "3"])
     _, outx = download(page)
     wx = openpyxl.load_workbook(outx)["Draft"]
-    ck("Start Date จาก xlsx ยังเป็นวันที่ไม่มีเวลา", wx.cell(row=2, column=4).value, datetime.datetime(2026, 3, 1))
+    ck("Start Date จาก xlsx ยังเป็นวันที่ไม่มีเวลา", wx.cell(row=2, column=[c.value for c in wx[1]].index("Start Date") + 1).value, datetime.datetime(2026, 3, 1))
 
     print("\n━━ ⑦ค template draftContract และ dropdown Status CPA (พี่ปอนด์ 04/12/2026) ━━")
     def dv_of(ws):
@@ -297,6 +321,27 @@ with sync_playwright() as pw:
     put(page, "#dropDraft", tp)
     put(page, "#dropTask", TASK)
     ck("Template เปล่าใช้เป็นไฟล์รอบแรกได้ ไม่ถูกตีกลับ ทุกแถวเป็นงานใหม่", (page.is_visible("#err"), page.is_visible("#s2"), chips(page)[:3]), (False, True, ["12", "12", "0"]))
+    put(page, "#dropDraft", DRAFT)
+
+    print("\n━━ ⑦จ ไฟล์ Error ที่แก้แล้วใส่กลับมา คอลัมน์ ERROR ไม่ติดเข้าไฟล์ผล (พี่ปอนด์เจอใน History 04/12/2026) ━━")
+    _dw = openpyxl.load_workbook(DRAFT)
+    _ds = _dw[_dw.sheetnames[0]]
+    _ec = _ds.max_column + 1
+    _ds.cell(row=1, column=_ec, value="ERROR")
+    _ds.cell(row=3, column=_ec, value="Row 3: แก้แล้ว")
+    _draft_err = _REAL / "draftContract_errors.xlsx"
+    _dw.save(_draft_err)
+    with open(TASK, encoding="utf-8-sig", newline="") as fh:
+        _t = list(csv.reader(fh))
+    _task_err = _REAL / "taskList_errors.csv"
+    with open(_task_err, "w", encoding="utf-8-sig", newline="") as fh:
+        csv.writer(fh).writerows([_t[0] + ["ERROR"]] + [r + [""] for r in _t[1:]])
+    put(page, "#dropDraft", _draft_err)
+    put(page, "#dropTask", _task_err)
+    _, _eo = download(page)
+    _ew = openpyxl.load_workbook(_eo)
+    ck("ไม่มีคอลัมน์ ERROR ในชีต Draft และ History", ["ERROR" in [c.value for c in _ew[s][1]] for s in ("Draft", "History")], [False, False])
+    put(page, "#dropTask", TASK)
     put(page, "#dropDraft", DRAFT)
 
     print("\n━━ ⑦ข ไฟล์ผิดรูปแบบ ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━")

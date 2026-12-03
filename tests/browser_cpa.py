@@ -137,7 +137,7 @@ with sync_playwright() as pw:
     for i, t in enumerate(page.locator("#tbl tbody tr").all_inner_texts()):
         c = next(x for x in t.split() if x.startswith("ZZX"))
         pick[c] = page.locator("#tbl tbody tr").nth(i).locator("select").input_value()
-    ck("ปุ่มโหลดชื่อไฟล์วันนี้", page.inner_text("#dl"), "ดาวน์โหลด " + OUTNAME)
+    ck("ปุ่มโหลดชื่อไฟล์วันนี้", page.inner_text("#dl"), "ดาวน์โหลดไฟล์ " + OUTNAME)
     ck("ไม่มีคำอธิบายใต้ปุ่มโหลด (พี่ปอนด์ 04/12/2026)", page.locator("#s4 p").count(), 0)
     page.screenshot(path=str(SHOTS / "cpa_round1.png"), full_page=True)
 
@@ -152,7 +152,7 @@ with sync_playwright() as pw:
         ck("ผลรวมรายคนตรงแถวรวม", [sum(int(r[c]) for r in prow[:-1]) for c in (1, 2, 3)], [int(prow[-1][c]) for c in (1, 2, 3)])
         ck("ยังไม่ทำรวมเท่าการ์ดงานที่ยังไม่ทำ", prow[-1][3], page.locator("#chips .chip.warn .n").inner_text())
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
-    ck("ป้ายปุ่มสั้น ดาวน์โหลดรูป (พี่ปอนด์ 04/12/2026)", page.inner_text("#img").strip(), "ดาวน์โหลดรูป")
+    ck("ป้ายปุ่มรูปตามแบบปุ่มไฟล์ (พี่ปอนด์ 04/12/2026)", " ".join(page.inner_text("#img").split()), "ดาวน์โหลดรูป " + OUTNAME.replace(".xlsx", ".png"))
     if page.locator("#img").count():
         with page.expect_download(timeout=20000) as d:
             page.click("#img")
@@ -249,7 +249,7 @@ with sync_playwright() as pw:
     def dv_of(ws):
         return {str(v.sqref).split(":")[0][0]: (v.type, v.formula1) for v in ws.data_validations.dataValidation}
     ck("มีปุ่มโหลด template", page.locator("#tpl").count(), 1)
-    ck("ป้ายปุ่ม Template ตัว T ใหญ่ (พี่ปอนด์ 04/12/2026)", page.inner_text("#tpl"), "ดาวน์โหลด Template draftContract")
+    ck("ป้ายปุ่ม Template ตัว T ใหญ่ (พี่ปอนด์ 04/12/2026)", page.inner_text("#tpl"), "ดาวน์โหลดไฟล์ Template draftContract")
     with page.expect_download(timeout=20000) as d:
         page.click("#tpl", timeout=5000) if page.locator("#tpl").count() else page.click("#dl")
     ck("ชื่อไฟล์ template", d.value.suggested_filename, "draftContract Template.xlsx")

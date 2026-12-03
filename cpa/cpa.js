@@ -327,7 +327,8 @@ function renderTable() {
 
 function renderDownload() {
   const name = outName(S.p.today);
-  $("#dlText").replaceChildren("ดาวน์โหลด ", el("span", { class: "nw" }, name)); // ชื่อไฟล์ไม่ขาดกลางวันที่บนมือถือ
+  $("#dlText").replaceChildren("ดาวน์โหลดไฟล์ ", el("span", { class: "nw" }, name)); // ชื่อไฟล์ไม่ขาดกลางวันที่บนมือถือ
+  $("#imgText").replaceChildren("ดาวน์โหลดรูป ", el("span", { class: "nw" }, name.replace(/\.xlsx$/, ".png"))); // แบบเดียวกับปุ่มไฟล์ (พี่ปอนด์ 04/12/2026)
 }
 
 /* ── เขียนไฟล์ ─────────────────────────────────────────────── */

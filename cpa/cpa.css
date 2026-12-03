@@ -130,3 +130,4 @@ button.ghost svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;
 .tbl.per td.warn{color:var(--red);font-weight:700}
 .tbl.per tr.sum td{font-weight:700;background:var(--soft)}
 #chips .group .wrap{margin-top:0}
+@media (max-width:640px){button.ghost svg{display:none}button.ghost .nw{display:block}}

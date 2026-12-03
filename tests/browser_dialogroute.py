@@ -40,6 +40,16 @@ def open_viewer(pg):
         return b.getAttribute('aria-label') || 'thumb';
     }""")
 
+def wait_open(pg):
+    """รอจนตัวดูขึ้นจริง ไม่ใช่รอเวลาตายตัว ‼️ เว็บจริงต้องโหลด pdf.js จากเน็ตก่อนเปิดตัวดู PDF
+    รอ 900ms ไม่พอ ข้อ ① ตกบน GitHub Pages ทั้งที่เครื่องเรารันผ่าน (04/12/2026 live_dialogroute_full.log)"""
+    try:
+        pg.wait_for_function("() => document.querySelector('dialog.pv[open], .pz[role=dialog]')", timeout=15000)
+    except Exception:
+        pass
+    pg.wait_for_timeout(300)
+
+
 def open_dialogs(pg):
     # ‼️ ตั้งแต่ 18/11/2026 ไฟล์ PDF เปิดตัวดูหน้าใหญ่ของ pagezoom (div.pz role=dialog) แทน dialog.pv
     #    เทสเดิมนับแค่ dialog.pv จึงได้ศูนย์ตลอด และไม่เห็นว่าตัวดูใหม่ค้างทับหน้าตอนเปลี่ยนเครื่องมือ (กวาดเทส 04/12/2026)
@@ -55,7 +65,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1300)
 
     opened = open_viewer(pg)
-    pg.wait_for_timeout(900)
+    wait_open(pg)
     ck("① เปิดกล่องดูไฟล์เต็มจอได้", opened is not None and open_dialogs(pg) == 1,
        f"ปุ่มที่กด={opened}, กล่องที่เปิด={open_dialogs(pg)}")
 
@@ -77,7 +87,7 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="ลองด้วยไฟล์ตัวอย่าง").filter(visible=True).first.click()
     pg.wait_for_timeout(1300)
     open_viewer(pg)
-    pg.wait_for_timeout(900)
+    wait_open(pg)
     before = open_dialogs(pg)
     pg.evaluate("()=>{location.hash=''}")
     pg.wait_for_timeout(1100)

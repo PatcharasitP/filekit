@@ -329,16 +329,31 @@ export function dayReport(p, rows) {
   const { ix } = p;
   const blank = (v) => v == null || String(v).trim() === "";
   const pending = rows.filter((r) => blank(r[ix.remark])).length;
+  // งานค้างแยกวันส่ง Draft ต่อคน (ฟ้าเสนอ 04/12/2026): หน้าเว็บกดชื่อกางดู รูปบอกแค่ค้างเก่าสุด รายละเอียดเต็มอยู่ใน PivotTable
+  const dc = findCol(p.draftHeader, SUMMARY_DATE);
+  const dayOf = (v) => (v instanceof Date && !Number.isNaN(v.getTime()) ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : null);
   const per = new Map();
   rows.forEach((r, i) => {
     if (blank(r[ix.assign])) return;
     const name = String(r[ix.assign]).trim();
-    const o = per.get(name) || { name, new: 0, total: 0, pending: 0 };
+    const o = per.get(name) || { name, new: 0, total: 0, pending: 0, byDay: new Map() };
     o.total++;
     if (p.status[i] === "new") o.new++;
-    if (blank(r[ix.remark])) o.pending++;
+    if (blank(r[ix.remark])) {
+      o.pending++;
+      const day = dc >= 0 ? dayOf(r[dc]) : null;
+      const k = day ? day.getTime() : Infinity;
+      const x = o.byDay.get(k) || { day, n: 0 };
+      x.n++;
+      o.byDay.set(k, x);
+    }
     per.set(name, o);
   });
+  for (const o of per.values()) {
+    o.days = [...o.byDay].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    o.oldest = o.days.length && o.days[0].day ? o.days[0].day : null;
+    delete o.byDay;
+  }
   return {
     date: p.today,
     cards: { task: p.stats.task, new: p.stats.new, old: p.stats.found + p.stats.noassign, done: rows.length - pending, pending },

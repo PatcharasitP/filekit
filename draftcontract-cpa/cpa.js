@@ -248,13 +248,23 @@ function perTable(rep) {
   const sum = { new: 0, total: 0, pending: 0 };
   for (const o of rep.people) { sum.new += o.new; sum.total += o.total; sum.pending += o.pending; }
   const num = (v, cls) => el("td", { class: "num" + (v && cls ? " " + cls : "") }, fmt(v));
-  const row = (o, total) => el("tr", { class: total ? "sum" : null }, el("td", {}, total ? "รวม" : o.name), num(o.new, "new"), num(o.total), num(o.pending, "warn"));
+  const row = (o, total) => el("tr", { class: total ? "sum" : null }, el("td", {}, total ? "รวม" : o.days && o.days.length ? who(o) : el("span", { class: "who0" }, o.name)), num(o.new, "new"), num(o.total), num(o.pending, "warn"));
+  // กดชื่อแล้วกางงานค้างแยกวันส่ง Draft (ฟ้าเสนอ 04/12/2026) ; ตารางวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำคนที่กางไว้ใน S.perDay
+  const open = (S.perDay ||= new Set());
+  const who = (o) => el("button", { type: "button", class: "who", "aria-expanded": String(open.has(o.name)), title: "ดูงานที่ยังไม่ทำแยกวันส่ง Draft", onclick: (e) => {
+    const b = e.currentTarget, on = b.getAttribute("aria-expanded") !== "true";
+    b.setAttribute("aria-expanded", String(on));
+    if (on) open.add(o.name); else open.delete(o.name);
+    for (const tr of box.querySelectorAll(`tr.day[data-who="${CSS.escape(o.name)}"]`)) tr.hidden = !on;
+  } }, o.name);
+  const days = (o) => (o.days || []).map((x) => el("tr", { class: "day", "data-who": o.name, hidden: !open.has(o.name) },
+    el("td", {}, x.day ? `ส่ง Draft ${dmy(x.day)}` : "ไม่มีวันส่ง Draft"), el("td"), el("td"), num(x.n, "warn")));
   // พับไว้ก่อน อยากดูค่อยกาง (พี่ปอนด์ 04/12/2026) ; สรุปวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำสถานะกางไว้ใน S.perOpen ไม่ให้พับกลับเอง
   const box = el("details", { class: "per", open: !!S.perOpen, ontoggle: (e) => { S.perOpen = e.currentTarget.open; } },
     el("summary", {}, el("span", { class: "gl" }, "งานรายคน"), el("span", { class: "cnt" }, ` ${fmt(rep.people.length)} คน`)),
     el("div", { class: "wrap" }, el("table", { class: "tbl per" },
       el("thead", {}, el("tr", {}, ...PER_HEAD.map((h, i) => el("th", { class: i ? "num" : null }, h)))),
-      el("tbody", {}, ...rep.people.map((o) => row(o)), row(sum, true)))));
+      el("tbody", {}, ...rep.people.flatMap((o) => [row(o), ...days(o)]), row(sum, true)))));
   return el("div", { class: "group" }, box);
 }
 
@@ -529,7 +539,9 @@ async function drawDay(rep) {
   // ตารางรายคน
   text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
   y += 16;
-  const cols = [[P + 16, PER_HEAD[0], "left"], [P + IN * 0.55, PER_HEAD[1], "right"], [P + IN * 0.78, PER_HEAD[2], "right"], [W - P - 16, PER_HEAD[3], "right"]];
+  // รูปไม่ใส่รายวัน (ยาวเกิน) บอกแค่วันส่ง Draft ของงานค้างที่เก่าสุด รายวันเต็มอยู่ใน PivotTable (ฟ้าเสนอ 04/12/2026)
+  const cols = [[P + 16, PER_HEAD[0], "left"], [P + IN * 0.44, PER_HEAD[1], "right"], [P + IN * 0.60, PER_HEAD[2], "right"], [P + IN * 0.76, PER_HEAD[3], "right"], [W - P - 16, "ค้างเก่าสุด", "right"]];
+  const oldest = (o) => (o.oldest ? dmy(o.oldest) : "");
   box(g, P, y, IN, ROW * (rep.people.length + 2), 12, null, C.line);
   g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
   cols.forEach(([x, h, a]) => text(g, h, x, y + 26, { size: 14, weight: 600, color: C.muted, align: a }));
@@ -542,12 +554,15 @@ async function drawDay(rep) {
     text(g, fmt(o.new), cols[1][0], yy + 26, { size: 16, color: o.new ? C.blue : C.muted, weight: o.new ? 700 : 400, align: "right" });
     text(g, fmt(o.total), cols[2][0], yy + 26, { size: 16, align: "right" });
     text(g, fmt(o.pending), cols[3][0], yy + 26, { size: 16, color: o.pending ? C.red : C.muted, weight: o.pending ? 700 : 400, align: "right" });
+    text(g, oldest(o), cols[4][0], yy + 26, { size: 16, color: C.muted, align: "right" });
     sum.new += o.new; sum.total += o.total; sum.pending += o.pending;
   });
   const ys = y + ROW * (rep.people.length + 1);
   line(ys);
   text(g, "รวม", cols[0][0], ys + 26, { size: 16, weight: 700 });
   [sum.new, sum.total, sum.pending].forEach((v, i) => text(g, fmt(v), cols[i + 1][0], ys + 26, { size: 16, weight: 700, align: "right" }));
+  const all = rep.people.map((o) => o.oldest).filter(Boolean).sort((a, b) => a - b)[0];
+  if (all) text(g, dmy(all), cols[4][0], ys + 26, { size: 16, weight: 700, align: "right" });
   text(g, `ไฟล์ ${outName(rep.date)}`, P, H - 34, { size: 13, color: C.muted });
   return new Promise((res) => cv.toBlob(res, "image/png"));
 }

@@ -1,7 +1,7 @@
 /* หน้า CPA Draft Contract
    โทนฟ้ากับแดงตามที่พี่ปอนด์ขอ 04/12/2026 ใช้แค่สี ไม่มีโลโก้หรือชื่อแบรนด์ ; โทนสว่างอย่างเดียว ไม่มีโหมดมืด (พี่สั่ง 04/12/2026)
    คุมให้เข้ากัน: พื้นเทาเย็น การ์ดขาว ใช้สีจริงแค่ 2 สี ไม่มีเขียว ไม่มีส้ม
-   ฟ้า = โครงหน้าและสิ่งที่เลือกแล้ว , แดง = จุดที่ต้องลงมือ (ปุ่มดาวน์โหลด ตัวเลขงานที่ยังไม่ทำ)
+   ฟ้า = โครงหน้าและสิ่งที่เลือกแล้ว, แดง = จุดที่ต้องลงมือ (ปุ่มดาวน์โหลด ตัวเลขงานที่ยังไม่ทำ)
    ตัวอักษรทุกคู่สีผ่าน 4.5:1 */
 @font-face{font-family:"FK Sarabun";src:url("../vendor/fonts/Sarabun-Regular.woff2") format("woff2");font-weight:400;font-display:fallback}
 @font-face{font-family:"FK Sarabun";src:url("../vendor/fonts/Sarabun-SemiBold.woff2") format("woff2");font-weight:600;font-display:fallback}
@@ -112,7 +112,7 @@ button.big{width:100%;padding:15px 20px;font-size:17px;border-radius:12px}
 .nw{white-space:nowrap}
 
 .err{background:var(--red-soft);color:var(--red);border-radius:10px;padding:10px 14px;font-size:15px;margin:12px 0 0}
-/* มือถือ: รหัสสัญญาไม่ขาดกลางรหัส , ปุ่มโหลดขึ้นสองบรรทัด คำว่าดาวน์โหลดบน ชื่อไฟล์ล่าง (ภาพ 375 px 04/12/2026) */
+/* มือถือ: รหัสสัญญาไม่ขาดกลางรหัส, ปุ่มโหลดขึ้นสองบรรทัด คำว่าดาวน์โหลดบน ชื่อไฟล์ล่าง (ภาพ 375 px 04/12/2026) */
 @media (max-width:640px){
   .card{padding:18px 16px}
   .tbl td.code{word-break:normal;white-space:nowrap;font-size:13px}
@@ -133,6 +133,15 @@ button.ghost svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;
 .tbl.per td.new{color:var(--blue);font-weight:700}
 .tbl.per td.warn{color:var(--red);font-weight:700}
 .tbl.per tr.sum td{font-weight:700;background:var(--soft)}
+.tbl.per button.who{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:0;margin:0;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
+.tbl.per button.who::before{content:"";flex:none;box-sizing:border-box;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;margin:0 3px}
+.tbl.per button.who[aria-expanded="true"]::before{transform:rotate(45deg)}
+.tbl.per button.who:hover{color:var(--blue)}
+.tbl.per .who0{padding-left:22px}
+.tbl.per button.who:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:4px}
+.tbl.per tr.day td{font-size:13px;color:var(--muted);background:var(--card);padding-top:6px;padding-bottom:6px}
+.tbl.per tr.day td:first-child{font-weight:400;padding-left:38px}
+.tbl.per tr.day[hidden]{display:none}
 #chips .group .wrap{margin-top:0}
 @media (max-width:640px){button.ghost svg{display:none}button.ghost .nw{display:block}}
 /* งานรายคนพับได้ (พี่ปอนด์ 04/12/2026) หัวเป็นแถบกดได้ มีลูกศรหมุนตอนกาง */

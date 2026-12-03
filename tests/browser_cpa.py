@@ -173,10 +173,25 @@ with sync_playwright() as pw:
     ck("มีตารางงานรายคนในขั้นสรุป", page.locator("#s2 table.per").count(), 1)
     if page.locator("#s2 table.per").count():
         ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"])
-        prow = [r.split("\t") for r in page.locator("#s2 table.per tbody tr").all_inner_texts()]
+        prow = [r.split("\t") for r in page.locator("#s2 table.per tbody tr:not(.day)").all_inner_texts()]
         ck("แถวสุดท้ายเป็นรวม งานทั้งหมดเท่าแถวใน taskList", (prow[-1][0], prow[-1][2]), ("รวม", "12"))
         ck("ผลรวมรายคนตรงแถวรวม", [sum(int(r[c]) for r in prow[:-1]) for c in (1, 2, 3)], [int(prow[-1][c]) for c in (1, 2, 3)])
         ck("ยังไม่ทำรวมเท่าการ์ดงานที่ยังไม่ทำ", prow[-1][3], page.locator("#chips .chip.warn .n").inner_text())
+    print("\n━━ ④ค กดชื่อในงานรายคนแล้วกางงานค้างแยกวันส่ง Draft (ฟ้าเสนอ 04/12/2026) ━━")
+    _pb = page.locator("#s2 table.per tbody tr:not(.day):not(.sum) button.who")
+    ck("ทุกคนที่มีงานค้างมีปุ่มชื่อ เริ่มต้นพับ", (_pb.count(), [b.get_attribute("aria-expanded") for b in _pb.all()]), (sum(1 for r in prow[:-1] if int(r[3]) > 0), ["false"] * sum(1 for r in prow[:-1] if int(r[3]) > 0)))
+    ck("ยังไม่กาง ไม่เห็นแถววัน", page.locator("#s2 table.per tr.day:visible").count(), 0)
+    if _pb.count():
+        _pb.first.click()
+        _dr = [r.split("\t") for r in page.locator("#s2 table.per tr.day:visible").all_inner_texts()]
+        _me = next(r for r in prow[:-1] if int(r[3]) > 0)
+        ck("กดแล้วกาง ปุ่มบอกว่ากางอยู่", (_pb.first.get_attribute("aria-expanded"), len(_dr) > 0), ("true", True))
+        ck("แถววันบอกวันส่ง Draft แบบ dd/mm/yyyy", all(re.fullmatch(r"ส่ง Draft \d\d/\d\d/\d{4}|ไม่มีวันส่ง Draft", r[0].strip()) for r in _dr), True)
+        ck("ยอดแถววันรวมเท่ายังไม่ทำของคนนั้น", sum(int(r[-1]) for r in _dr), int(_me[3]))
+        page.locator("#people input").first.click(); page.locator("#people input").first.click()
+        ck("ติ๊กชื่อแล้วตารางวาดใหม่ ยังกางคนเดิมอยู่", page.locator("#s2 table.per tr.day:visible").count(), len(_dr))
+        page.locator("#s2 table.per tbody button.who").first.click()
+        ck("กดอีกครั้งพับกลับ", page.locator("#s2 table.per tr.day:visible").count(), 0)
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
     ck("ป้ายปุ่มรูปตามแบบปุ่มไฟล์ (พี่ปอนด์ 04/12/2026)", " ".join(page.inner_text("#img").split()), "ดาวน์โหลดรูป " + OUTNAME.replace(".xlsx", ".png"))
     if page.locator("#img").count():

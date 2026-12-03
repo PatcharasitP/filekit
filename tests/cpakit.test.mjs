@@ -87,7 +87,26 @@ run("ข้อมูลรูปสรุปของวัน (พี่ปอ�
   ck("วันที่ของรูป", rep.date, TODAY);
   ck("ตัวเลขการ์ดเท่าหน้าเว็บ", rep.cards, { task: 3, new: 1, old: 2, done: 1, pending: 2 });
   ck("แถวใน History", rep.history, 1);
-  ck("รายคน งานใหม่วันนี้ งานทั้งหมด ยังไม่ทำ", rep.people, [{ name: "ปีม", new: 0, total: 2, pending: 1 }, { name: "กิ๊ก", new: 1, total: 1, pending: 1 }]);
+  ck("รายคน งานใหม่วันนี้ งานทั้งหมด ยังไม่ทำ", rep.people.map(({ name, new: n, total, pending }) => ({ name, new: n, total, pending })), [{ name: "ปีม", new: 0, total: 2, pending: 1 }, { name: "กิ๊ก", new: 1, total: 1, pending: 1 }]);
+});
+
+run("งานค้างรายคนแยกวันส่ง Draft (ฟ้าเสนอ 04/12/2026 รายละเอียดอยู่ใน PivotTable หน้าเว็บกดชื่อกางดู รูปบอกค้างเก่าสุด)", () => {
+  const SD = "Submit Date to Draft";
+  const TH = ["Contract Code", "Location Id", SD];
+  const tS = { header: TH, rows: [[code("A", 1), "ZZXA001", new Date(2026, 11, 2, 15, 30)], [code("A", 2), "ZZXA002", d(2026, 12, 1)], [code("A", 3), "ZZXA003", d(2026, 12, 2)], [code("B", 1), "ZZXB001", null], [code("B", 2), "ZZXB002", d(2026, 11, 20)]] };
+  const DH = ["Contract Code", "Location Id", SD, "Date Assign", "Assign", "Remark CPA"];
+  const dS = { name: "Draft", header: DH, rows: [[code("A", 1), "ZZXA001", d(2026, 12, 2), d(2026, 12, 1), "ปีม", null], [code("A", 2), "ZZXA002", d(2026, 12, 1), d(2026, 12, 1), "ปีม", "   "], [code("A", 3), "ZZXA003", d(2026, 12, 2), d(2026, 12, 1), "ปีม", null], [code("B", 1), "ZZXB001", null, d(2026, 12, 1), "กิ๊ก", null], [code("B", 2), "ZZXB002", d(2026, 11, 20), d(2026, 12, 1), "กิ๊ก", "Done"]] };
+  const pS = need("plan")({ task: tS, draft: dS, history: null, today: TODAY });
+  const rep = need("dayReport")(pS, pS.draftRows);
+  const by = Object.fromEntries(rep.people.map((o) => [o.name, o]));
+  ck("ค้างของปีมแยกวัน เวลาในวันเดียวกันรวมเป็นวันเดียว เรียงวันเก่าก่อน", by["ปีม"].days.map((x) => [x.day && x.day.getTime(), x.n]), [[d(2026, 12, 1).getTime(), 1], [d(2026, 12, 2).getTime(), 2]]);
+  ck("ค้างเก่าสุดของปีม", by["ปีม"].oldest && by["ปีม"].oldest.getTime(), d(2026, 12, 1).getTime());
+  ck("งานที่ทำแล้วไม่นับ งานไม่มีวันส่ง Draft อยู่ท้าย", by["กิ๊ก"].days.map((x) => [x.day, x.n]), [[null, 1]]);
+  ck("ไม่มีวันที่เลยค้างเก่าสุดเป็นว่าง", by["กิ๊ก"].oldest, null);
+  ck("ยอดแยกวันรวมเท่ายังไม่ทำทุกคน", rep.people.every((o) => o.days.reduce((a, x) => a + x.n, 0) === o.pending), true);
+  const pN = need("plan")({ task: { header: TASK_HEAD, rows: [[code("A", 1), "ZZXA001", d(2026, 3, 1)]] }, draft: { name: "Draft", header: DRAFT_HEAD, rows: [dr(code("A", 1), "ปีม", null, d(2026, 12, 1))] }, history: null, today: TODAY });
+  const rN = need("dayReport")(pN, pN.draftRows);
+  ck("ไม่มีคอลัมน์วันส่ง Draft ยังทำรายงานได้ ค้างไม่แยกวัน", [rN.people[0].days.map((x) => [x.day, x.n]), rN.people[0].oldest], [[[null, 1]], null]);
 });
 
 console.log("\n━━ ③ รอบถัดไป (ไฟล์รอบก่อนมีชีต History) ━━");

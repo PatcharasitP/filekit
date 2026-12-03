@@ -452,8 +452,9 @@ def check_lightbox_pdf(pg, lang):
     pg.set_input_files("input[type=file]", str(src), timeout=SIF_TIMEOUT)
     pg.wait_for_selector(".file-row button.thumb", timeout=15_000)
     pg.locator(".file-row button.thumb").first.click()
-    pg.wait_for_selector("dialog.pv[open]", timeout=10_000)
-    pg.wait_for_timeout(900)  # รอ pdf.js วาดหน้าแรก + caption "page 1 of N"
+    # ‼️ ตั้งแต่ 18/11/2026 PDF เปิดตัวดูหน้าใหญ่ของ pagezoom (.pz) ป้ายคือ "Page 1 of N" ไม่ใช่ dialog.pv แล้ว
+    pg.wait_for_selector(".pz[role=dialog] .pz-title small", timeout=10_000)
+    pg.wait_for_timeout(900)  # รอ pdf.js วาดหน้าแรก
     texts = capture_texts(pg, extra_exclude=[])
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(200)

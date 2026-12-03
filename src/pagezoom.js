@@ -534,7 +534,16 @@ export function openViewer({ list, start, getDoc, label, onClose, edit }) {
   const onResize = () => { const keep = z === fitZ; if (keep) fit(); else apply(); };
   addEventListener("resize", onResize);
 
+  /* ‼️ 04/12/2026 กวาดเทสทั้งระบบเจอ: เปิดดู PDF จากแถวไฟล์แล้วกดย้อนกลับหรือเปลี่ยนเครื่องมือ (hash เปลี่ยน)
+     ตัวดูนี้ค้างทับหน้าใหม่ทั้งจอ กดปุ่มอะไรไม่ได้ (tests/browser_dialogroute.py ข้อ ② ③ ④)
+     ตัวดูรูปใน preview.js ปิดเองตอน hashchange มานานแล้ว ตัวดูนี้ต้องทำแบบเดียวกัน */
+  let closed = false;
+  const onHash = () => close();
+  addEventListener("hashchange", onHash);
   function close() {
+    if (closed) return;
+    closed = true;
+    removeEventListener("hashchange", onHash);
     clearTimeout(renderTimer);
     renderToken++;
     removeEventListener("resize", onResize);

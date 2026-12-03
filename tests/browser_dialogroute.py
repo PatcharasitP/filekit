@@ -41,7 +41,10 @@ def open_viewer(pg):
     }""")
 
 def open_dialogs(pg):
-    return pg.evaluate("()=>[...document.querySelectorAll('dialog.pv')].filter(d=>d.open).length")
+    # ‼️ ตั้งแต่ 18/11/2026 ไฟล์ PDF เปิดตัวดูหน้าใหญ่ของ pagezoom (div.pz role=dialog) แทน dialog.pv
+    #    เทสเดิมนับแค่ dialog.pv จึงได้ศูนย์ตลอด และไม่เห็นว่าตัวดูใหม่ค้างทับหน้าตอนเปลี่ยนเครื่องมือ (กวาดเทส 04/12/2026)
+    return pg.evaluate("()=>[...document.querySelectorAll('dialog.pv')].filter(d=>d.open).length"
+                       " + document.querySelectorAll('.pz[role=dialog]').length")
 
 with sync_playwright() as p:
     br = p.chromium.launch()

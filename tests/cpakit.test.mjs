@@ -1,6 +1,7 @@
 // เทสสมองของหน้า CPA Draft Contract (draftcontract-cpa/cpakit.js) รันด้วย node tests/cpakit.test.mjs
 // ข้อมูลสมมติชุดเดียวกับ tools/build_cpa_samples.py แต่สร้างในหน่วยความจำ คำตอบนับด้วยมือจากเคสที่ใส่ตั้งใจ
 import * as K from "../draftcontract-cpa/cpakit.js";
+import * as PV from "../draftcontract-cpa/pivot.js";
 
 let pass = 0; const F = [];
 const ck = (name, got, want) => {
@@ -245,6 +246,22 @@ run("checkFile", () => {
   ck("ชีต How to fill หัวแบบ PV Desk (พี่ปอนด์ 04/12/2026)", rs[0], ["Column", "Required", "Type", "Example"]);
   ck("ทุกคอลัมน์ของ draftContract บังคับกรอกแค่ Contract Code", rs.slice(1).map((r) => [r[0], r[1], r[2]]), [["Contract Code", "Yes", "Text"], ["Assign", "No", "Text"], ["Remark CPA", "No", "Text"], ["Date Assign", "No", "Date (dd/mm/yyyy)"], ["Status CPA", "No", "List (Done, Reject, Remark)"], ["Submit Date CPA", "No", "Date (dd/mm/yyyy)"]]);
   ck("ข้อความในชีตไม่มีโน้ตภายในหลุด", rs.flat().some((v) => /พี่ปอนด์/.test(String(v ?? ""))), false);
+});
+
+console.log("\n━━ PivotTable ของชีต Summary (ทุกข้อมาจากที่ Excel จริงเปิดไม่ได้ 04/12/2026) ━━");
+run("PivotTable XML", () => {
+  const H = ["Contract Code", "Assign", "Remark CPA", "Submit Date to Draft", "Head DQM Date"];
+  const R = [["A1", "ปีม", "Done", d(2026, 12, 2), 0], ["A2", "ปีม", "done", d(2026, 12, 2), d(2026, 5, 8)], ["A3", "กิ๊ก", null, d(2026, 12, 3), "x".repeat(300)], ["A4", "ปีม", "  ", d(2026, 12, 3), null]];
+  const it = PV.axisItems(R, 2, false);
+  ck("Done กับ done เป็นรายการเดียวกันแบบ Excel ช่องว่างล้วนเป็นช่องว่าง", [it.keys, it.blank, it.of("done"), it.of("DONE"), it.of("  ")], [["Done"], true, 0, 0, 1]);
+  const x = PV.pivotXml({ header: H, rows: R, source: { table: "tblDraft" }, rowCols: [1, 3], dateCols: new Set([3]), page: { col: 2, keep: (k) => k === null }, dataCol: 0, dataName: "n", rowCaption: "c", lines: 6 });
+  ck("ไม่เก็บสำเนาข้อมูล ให้ Excel อ่านจาก Table ตอนเปิด", [x.records, /saveData="0"/.test(x.cache), /refreshOnLoad="1"/.test(x.cache), /r:id=/.test(x.cache)], [null, true, true, false]);
+  ck("คอลัมน์ที่ไม่ใช่แกนไม่เดาชนิด (เลข 0 ปนวันที่ และข้อความยาว)", (x.cache.match(/<cacheField name="Head DQM Date"[^>]*>(<sharedItems[^>]*>)/) || [])[1], "<sharedItems/>");
+  ck("แกนวันที่ไม่มีช่องว่าง บอก containsSemiMixedTypes=0 และ maxDate บวก 1 วัน", /<cacheField name="Submit Date to Draft"[^>]*><sharedItems containsSemiMixedTypes="0"[^>]*maxDate="2026-12-04T00:00:00" count="2">/.test(x.cache), true);
+  ck("พื้นที่ PivotTable ครอบค่าที่เขียนไว้ 6 บรรทัด", (x.table.match(/<location ref="([^"]+)"/) || [])[1], "A3:B8");
+  ck("ตัวกรองติ๊กเฉพาะช่องว่าง", (x.table.match(/<pivotField axis="axisPage"[^>]*><items count="3">(.*?)<item t="default"\/>/) || [])[1], '<item x="0" h="1"/><item x="1"/>');
+  ck("หัวที่ใช้ทำ Table ได้: มีชื่อทุกช่องไม่ซ้ำแบบไม่สนตัวพิมพ์", [PV.tableOk(["A", "B"]), PV.tableOk(["A", "a"]), PV.tableOk(["A", ""])], [true, false, false]);
+  ck("Table XML ชื่อคอลัมน์ escape", /<tableColumn id="1" name="A&amp;B"\/>/.test(PV.tableXml({ name: "t", ref: "A1:A2", header: ["A&B"] })), true);
 });
 
 console.log(`\n${F.length ? "❌" : "✅"} ผ่าน ${pass} ตก ${F.length}`);

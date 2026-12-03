@@ -190,7 +190,7 @@ with sync_playwright() as pw:
         ck("เป็นไฟล์ PNG กว้าง 1920 (คมพอส่งในแชท)", (head[:8] == b"\x89PNG\r\n\x1a\n", _st.unpack(">I", head[16:20])[0]), (True, 1920))
     wb = openpyxl.load_workbook(out)
     ck("ชีต", wb.sheetnames, ["Draft", "Summary", "History"])
-    sm = [[c.value for c in r] for r in wb["Summary"].iter_rows()]
+    sm = [[c.value for c in r] for r in wb["Summary"].iter_rows(min_row=3)]  # PivotTable วางที่ A3 ตัวกรองอยู่แถว 1
     D2 = datetime.datetime(2026, 12, 2)
     # Remark ว่าง: ปีม A001 A003 A006 , กิ๊ก A004 , น้อง A005 + N003 (แก้ชื่อเอง) , B001 B002 L001 N001 N002 ตามที่ตารางบนจอแบ่ง ; Submit Date to Draft ทุกแถว 02/12/2026
     cnt = {"ปีม": 3, "กิ๊ก": 1, "น้อง": 1}
@@ -206,9 +206,24 @@ with sync_playwright() as pw:
     want += [["รวม", 11]]
     ck("ชีต Summary นับงานที่ Remark ว่าง แยกคนแยกวันส่ง Draft", sm, want)
     ws_sm = wb["Summary"]
-    ck("แถวชื่อคนและแถวรวมตัวหนา แถววันที่ไม่หนา", [bool(ws_sm.cell(row=r, column=1).font.b) for r in range(2, len(want) + 1)], [isinstance(r[0], str) for r in want[1:]])
-    ck("Summary แถวชื่อคนตัวหนาขนาดเท่าแถววันที่", (ws_sm.cell(row=2, column=1).font.sz, ws_sm.cell(row=3, column=1).font.sz), (12, 12))
-    ck("วันที่ใน Summary รูปแบบ dd/mm/yyyy", ws_sm.cell(row=3, column=1).number_format, "dd/mm/yyyy")
+    ck("แถวบนสุดของ Summary เป็นตัวกรอง Remark CPA ว่าง", [ws_sm.cell(row=1, column=1).value, ws_sm.cell(row=1, column=2).value], ["Remark CPA", "(blank)"])
+    ck("วันที่ใน Summary รูปแบบ dd/mm/yyyy", ws_sm.cell(row=5, column=1).number_format, "dd/mm/yyyy")
+    pv = ws_sm._pivots
+    ck("ชีต Summary เป็น PivotTable จริง 1 ตัว (พี่ปอนด์ 04/12/2026)", len(pv), 1)
+    if pv:
+        pt = pv[0]; cf = [f.name for f in pt.cache.cacheFields]
+        ck("PivotTable แถว Assign แล้ว Submit Date to Draft กรอง Remark CPA นับ Contract Code", ([cf[f.x] for f in pt.rowFields], [cf[f.fld] for f in pt.pageFields], [(cf[d.fld], d.subtotal) for d in pt.dataFields]), (["Assign", "Submit Date to Draft"], ["Remark CPA"], [("Contract Code", "count")]))
+        import zipfile as _zf2, re as _re2
+        _st = _zf2.ZipFile(out).read("xl/styles.xml").decode()
+        _fmt = dict((int(i), c) for i, c in _re2.findall(r'<numFmt numFmtId="(\d+)" formatCode="([^"]+)"', _st))
+        _di = cf.index("Submit Date to Draft")
+        ck("วันที่ใน PivotTable รูปแบบ dd/mm/yyyy (กติกาวันที่ของพี่ปอนด์)", (_fmt.get(pt.pivotFields[_di].numFmtId), _fmt.get(pt.cache.cacheFields[_di].numFmtId)), ("dd/mm/yyyy", "dd/mm/yyyy"))
+        ck("PivotTable คำนวณใหม่เองตอนเปิดไฟล์ และดึงจาก Table tblDraft", (bool(pt.cache.refreshOnLoad), pt.cache.cacheSource.worksheetSource.name), (True, "tblDraft"))
+        _rem = cf.index("Remark CPA"); _it = pt.cache.cacheFields[_rem].sharedItems
+        _blank_at = _it.count - 1 if _it.containsBlank else None  # รายการช่องว่างอยู่ท้ายสุด
+        ck("ตัวกรองติ๊กเฉพาะช่องว่าง", ([item.x for item in pt.pivotFields[_rem].items if item.t in (None, "data") and not item.h], _blank_at is not None), ([_blank_at], True))
+    _tb = wb["Draft"].tables
+    ck("ชีต Draft เป็น Excel Table ชื่อ tblDraft ครอบทุกแถว", dict(_tb.items()), {"tblDraft": "A1:W13"})
     head, rows = rows_of(wb["Draft"])
     TPL6 = ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"]
     _tc = next(csv.reader(open(TASK, encoding="utf-8-sig")))
@@ -232,7 +247,7 @@ with sync_playwright() as pw:
         return (c.fill.fgColor.rgb if c.fill and c.fill.fill_type else None, c.font.color.rgb if c.font and c.font.color else None)
     ck("หัวชีต Draft สีแบบ Template Contract Code แดง ที่เหลือเทา (พี่ปอนด์ 04/12/2026)", [tone1(c) for c in wb["Draft"][1]], [RED_H] + [GREY_H] * (len(head) - 1))
     ck("ฟอนต์หัวกับเนื้อขนาดเท่ากัน (Summary เคยหนาเล็กกว่า)", (h1.font.sz, wb["Draft"].cell(row=2, column=1).font.sz), (12, 12))
-    ck("มีตัวกรองครอบทั้งตาราง", wb["Draft"].auto_filter.ref, "A1:W13")
+    ck("มีตัวกรองครอบทั้งตาราง (ตัวกรองของ Table)", wb["Draft"].tables["tblDraft"].autoFilter.ref if "tblDraft" in dict(wb["Draft"].tables.items()) else wb["Draft"].auto_filter.ref, "A1:W13")
     hh, hr = rows_of(wb["History"])
     ck("History = D001..D003", sorted(r[0] for r in hr), [code("D", n) for n in (1, 2, 3)])
     ck("History คงคอลัมน์เดิม 24 + Moved Out Date + Moved Out Round", (len(hh), hh[-2], hh[-1]), (26, "Moved Out Date", "Moved Out Round"))
@@ -296,7 +311,8 @@ with sync_playwright() as pw:
     tp = TMP / d.value.suggested_filename
     d.value.save_as(tp)
     tw = openpyxl.load_workbook(tp)
-    ck("template มีชีต Draft History How to fill", tw.sheetnames, ["Draft", "History", "How to fill"])
+    ck("template มีชีต Draft Summary History How to fill เหมือนไฟล์ผล (พี่ปอนด์ 04/12/2026)", tw.sheetnames, ["Draft", "Summary", "History", "How to fill"])
+    ck("template ชีต Summary เป็น PivotTable และ Draft เป็น Table", (len(tw["Summary"]._pivots) if "Summary" in tw.sheetnames else 0, list(dict(tw["Draft"].tables.items()))), (1, ["tblDraft"]))
     _task_cols = next(csv.reader(open(TASK, encoding="utf-8-sig")))
     TPL_HEAD = ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"] + [c for c in _task_cols if c != "Contract Code"]
     ck("หัวชีต Draft ของ template = 6 คอลัมน์เดิมนำหน้า แล้วต่อคอลัมน์ที่เหลือของ taskList (พี่ปอนด์ 04/12/2026)", [c.value for c in tw["Draft"][1]], TPL_HEAD)
@@ -329,6 +345,9 @@ with sync_playwright() as pw:
     _ec = _ds.max_column + 1
     _ds.cell(row=1, column=_ec, value="ERROR")
     _ds.cell(row=3, column=_ec, value="Row 3: แก้แล้ว")
+    _rc = [c.value for c in _ds[1]].index("Remark CPA") + 1
+    _ds.cell(row=4, column=_rc, value="   ")  # Remark มีแต่ช่องว่าง หน้าเว็บนับว่ายังไม่ทำ ไฟล์ผลต้องเป็นช่องว่างจริง ไม่งั้น PivotTable นับไม่ตรง (เจอจาก Excel จริง 04/12/2026)
+    _ws_code = _ds.cell(row=4, column=1).value
     _draft_err = _REAL / "draftContract_errors.xlsx"
     _dw.save(_draft_err)
     with open(TASK, encoding="utf-8-sig", newline="") as fh:
@@ -341,6 +360,9 @@ with sync_playwright() as pw:
     _, _eo = download(page)
     _ew = openpyxl.load_workbook(_eo)
     ck("ไม่มีคอลัมน์ ERROR ในชีต Draft และ History", ["ERROR" in [c.value for c in _ew[s][1]] for s in ("Draft", "History")], [False, False])
+    _eh = [c.value for c in _ew["Draft"][1]]
+    _er = {str(r[0].value).strip().upper(): r for r in _ew["Draft"].iter_rows(min_row=2)}
+    ck("Remark ที่มีแต่ช่องว่างเขียนเป็นช่องว่างจริง", _er[str(_ws_code).strip().upper()][_eh.index("Remark CPA")].value, None)
     put(page, "#dropTask", TASK)
     put(page, "#dropDraft", DRAFT)
 

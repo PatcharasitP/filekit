@@ -2,6 +2,7 @@
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
 import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
+import { pivotXml, addTable, addPivot, tableOk, dateFormatId } from "./pivot.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
 
@@ -222,7 +223,7 @@ const CARDS = [["task", "แถวใน taskList", ""], ["new", "งานใ�
 function renderSummary() {
   const st = S.p.stats;
   const chip = (cls, n, l) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l));
-  // ป้ายสั้นตามที่พี่ปอนด์เลือกคำ 03/12/2026: งานเก่า , งานใหม่ , งานที่ยังไม่ทำ , History ทั้งหมดพร้อมจำนวนที่ย้ายเพิ่มวันนี้
+  // ป้ายสั้นตามที่พี่ปอนด์เลือกคำ 03/12/2026: งานเก่า, งานใหม่, งานที่ยังไม่ทำ, History ทั้งหมดพร้อมจำนวนที่ย้ายเพิ่มวันนี้
   const rep = dayReport(S.p, S.res ? S.res.rows : S.p.draftRows); // ตัวเลขชุดเดียวกับรูปสรุป
   // การ์ด 2 แถว (พี่ปอนด์ 03/12/2026): แถวบนงานวันนี้ แถวล่างประวัติ
   const group = (label, ...cs) => el("div", { class: cs.length === 1 ? "group solo" : "group" }, el("div", { class: "gl" }, label), el("div", { class: "chips" }, ...cs));
@@ -240,7 +241,7 @@ function renderSummary() {
   $("#notes").replaceChildren(...n);
 }
 
-// ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป , คนที่ยังไม่มีงานไม่ขึ้น
+// ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป, คนที่ยังไม่มีงานไม่ขึ้น
 const PER_HEAD = ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"];
 function perTable(rep) {
   if (!rep.people.length) return null;
@@ -359,7 +360,7 @@ function sheetOf(header, rows) {
    SheetJS รุ่นฟรีเขียนสไตล์ไม่ได้ จึงแก้ XML หลังเขียน
    bold = { ลำดับชีตเริ่ม 1: [เลขแถว Excel] } แถวเหล่านี้ตัวหนาไม่มีพื้น (แถวชื่อคนกับแถวรวมของชีต Summary)
    tones = { ลำดับชีต: { head: ["need" | "opt" | "err" ต่อคอลัมน์], err: { col, rows: [เลขแถว] } } } สีแบบ Template ของ PV Desk
-   (พี่ปอนด์ 04/12/2026): บังคับกรอก พื้นแดงอ่อนตัวแดง , ไม่บังคับ พื้นเทาตัวเทาเข้ม , ERROR หัวแดงและช่องของแถวที่ผิดระบายแดง */
+   (พี่ปอนด์ 04/12/2026): บังคับกรอก พื้นแดงอ่อนตัวแดง, ไม่บังคับ พื้นเทาตัวเทาเข้ม, ERROR หัวแดงและช่องของแถวที่ผิดระบายแดง */
 const colLetter = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 const FONTS = [["FF0F4A94", true], ["FF1B2333", true], ["FFA80000", true], ["FF5F5B57", true], ["FFA80000", false]];
 const FILLS = ["FFDCE9F8", "FFFDECEC", "FFF2F2F2"];
@@ -371,7 +372,7 @@ export async function styleHeaders(u8, bold = {}, tones = {}) {
   const font = ([rgb, b]) => `<font>${b ? "<b/>" : ""}<sz val="12"/><color rgb="${rgb}"/><name val="Calibri"/><family val="2"/></font>`;
   st = st.replace(/<fonts count="(\d+)"([^>]*)>([\s\S]*?)<\/fonts>/, (m, c, a, inner) => { f0 = +c; return `<fonts count="${+c + FONTS.length}"${a}>${inner}${FONTS.map(font).join("")}</fonts>`; });
   st = st.replace(/<fills count="(\d+)"([^>]*)>([\s\S]*?)<\/fills>/, (m, c, a, inner) => { l0 = +c; return `<fills count="${+c + FILLS.length}"${a}>${inner}${FILLS.map((rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills>`; });
-  // xf ใหม่ตามลำดับ: หัวฟ้า , ตัวหนาไม่มีพื้น , หัวบังคับ , หัวไม่บังคับ , ช่อง ERROR
+  // xf ใหม่ตามลำดับ: หัวฟ้า, ตัวหนาไม่มีพื้น, หัวบังคับ, หัวไม่บังคับ, ช่อง ERROR
   const XF = [[0, l0], [1, 0], [2, l0 + 1], [3, l0 + 2], [4, l0 + 1]];
   st = st.replace(/<cellXfs count="(\d+)"([^>]*)>([\s\S]*?)<\/cellXfs>/, (m, c, a, inner) => { x0 = +c; return `<cellXfs count="${+c + XF.length}"${a}>${inner}${XF.map(([fo, fi]) => `<xf numFmtId="0" fontId="${f0 + fo}" fillId="${fi}" borderId="0" xfId="0" applyFont="1"${fi ? ' applyFill="1"' : ""}/>`).join("")}</cellXfs>`; });
   if (!f0 || !l0 || !x0) return u8; // โครง styles.xml ไม่ตรงที่คาด ไม่แต่งดีกว่าไฟล์เสีย
@@ -425,13 +426,15 @@ async function downloadTemplate() {
   const d = XLSX.utils.aoa_to_sheet([head]);
   d["!cols"] = head.map((h) => ({ wch: Math.min(32, Math.max(14, h.length + 4)) }));
   XLSX.utils.book_append_sheet(wb, d, "Draft");
+  XLSX.utils.book_append_sheet(wb, summarySheet(null), "Summary"); // Template มี 3 ชีตเหมือนไฟล์ผล (พี่ปอนด์ 04/12/2026)
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[...head, COL.moved, COL.round]]), "History");
   const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft", head));
   rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
   XLSX.utils.book_append_sheet(wb, rs, "How to fill");
   let u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })), {},
-    { 1: { head: needCols("draft", head) }, 2: { head: needCols("draft", [...head, COL.moved, COL.round]) } });
+    { 1: { head: needCols("draft", head) }, 3: { head: needCols("draft", [...head, COL.moved, COL.round]) } });
   u8 = await addValidation(u8, { 1: dvFor(head) });
+  u8 = await addSummaryPivot(u8, { header: head, rows: [], sheetNo: 2 });
   saveBytes(u8, "draftContract Template.xlsx");
 }
 function saveBytes(u8, name) {
@@ -441,26 +444,45 @@ function saveBytes(u8, name) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+// ช่องที่มีแต่ช่องว่างเขียนเป็นช่องว่างจริง หน้าเว็บนับว่ายังไม่ทำ แต่ PivotTable ของ Excel นับว่ามีค่า (เจอจาก Excel จริง 04/12/2026)
+const clean = (rows) => rows.map((r) => r.map((v) => (typeof v === "string" && v.trim() === "" ? null : v)));
+const SUM_HEAD = ["Assign / Submit Date to Draft", "ยังไม่ทำ (Remark CPA ว่าง)"];
+
+/* ชีต Summary เป็น PivotTable จริง (พี่ปอนด์ 04/12/2026) จาก Excel Table tblDraft ของชีต Draft: แถว Assign แล้ว Submit Date to Draft
+   ตัวกรอง Remark CPA ติ๊กเฉพาะช่องว่าง นับ Contract Code ; ค่าที่เห็นในเซลล์เขียนไว้ก่อนตามรูปของ PivotTable Excel คำนวณทับเองตอนเปิด */
+async function addSummaryPivot(u8, { header, rows, sheetNo, lines }) {
+  const k = findCol(header, COL.key), a = findCol(header, COL.assign), r = findCol(header, COL.remark), d = findCol(header, "Submit Date to Draft");
+  if ([k, a, r, d].some((i) => i < 0)) return u8;
+  const zip = await JSZip.loadAsync(u8);
+  const table = tableOk(header);
+  if (table) await addTable(zip, { sheetNo: 1, name: "tblDraft", header, rowCount: rows.length });
+  const src = table ? { table: "tblDraft" } : { ref: `A1:${colName(header.length - 1)}${rows.length + 1}`, sheet: "Draft" };
+  const xml = pivotXml({ header, rows, source: src, rowCols: [a, d], dateCols: new Set([d]), page: { col: r, keep: (key) => key === null }, dataCol: k, dataName: SUM_HEAD[1], rowCaption: SUM_HEAD[0], lines, dateFmt: await dateFormatId(zip) });
+  await addPivot(zip, { sheetNo, xml });
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+}
+const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+function summarySheet(sm) {
+  const ws = XLSX.utils.aoa_to_sheet([["Remark CPA", "(blank)"], [], SUM_HEAD, ...(sm ? sm.rows : [])], { cellDates: true, dateNF: "dd/mm/yyyy" });
+  ws["!cols"] = [{ wch: 34 }, { wch: 26 }];
+  return ws;
+}
+
 export async function buildFile(p, res) {
   const wb = XLSX.utils.book_new();
   // ไฟล์ผลเรียงคอลัมน์และใส่สีหัวแบบ Template (พี่ปอนด์ 04/12/2026)
-  const dr = reorder(p.draftHeader, res.rows, templateOrder(p.draftHeader));
-  const hi = reorder(p.historyHeader, p.historyRows, templateOrder(p.historyHeader));
+  const dr = reorder(p.draftHeader, clean(res.rows), templateOrder(p.draftHeader));
+  const hi = reorder(p.historyHeader, clean(p.historyRows), templateOrder(p.historyHeader));
   XLSX.utils.book_append_sheet(wb, sheetOf(dr.header, dr.rows), "Draft");
-  const bold = {}, tones = { 1: { head: needCols("draft", dr.header) } };
+  const tones = { 1: { head: needCols("draft", dr.header) } };
   let sm = null;
   try { sm = summary(p, res.rows); } catch { sm = null; } // ไม่มีคอลัมน์ Submit Date to Draft ข้ามชีตนี้ (หน้าจอบอกไว้แล้ว)
-  if (sm) {
-    const ws = XLSX.utils.aoa_to_sheet([sm.header, ...sm.rows], { cellDates: true, dateNF: "dd/mm/yyyy" });
-    ws["!cols"] = [{ wch: 34 }, { wch: 26 }];
-    XLSX.utils.book_append_sheet(wb, ws, "Summary");
-    bold[2] = sm.boldRows.map((i) => i + 2);
-    tones[2] = { head: sm.header.map(() => "opt") };
-  }
+  if (sm) XLSX.utils.book_append_sheet(wb, summarySheet(sm), "Summary");
   XLSX.utils.book_append_sheet(wb, sheetOf(hi.header, hi.rows), "History");
   tones[sm ? 3 : 2] = { head: needCols("draft", hi.header) };
-  const u8 = new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true }));
-  return addValidation(await styleHeaders(u8, bold, tones), { 1: dvFor(dr.header) });
+  let u8 = new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true }));
+  u8 = await addValidation(await styleHeaders(u8, {}, tones), { 1: dvFor(dr.header) });
+  return sm ? addSummaryPivot(u8, { header: dr.header, rows: dr.rows, sheetNo: 2, lines: 1 + sm.rows.length }) : u8;
 }
 
 /* รูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เผื่ออยากได้รูปวันที่ชนไฟล์) วาดเองบน canvas ไม่ต้องพึ่งไลบรารีจับภาพหน้าจอ

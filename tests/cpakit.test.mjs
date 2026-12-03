@@ -1,0 +1,236 @@
+// เทสสมองของหน้า CPA Draft Contract (cpa/cpakit.js) รันด้วย node tests/cpakit.test.mjs
+// ข้อมูลสมมติชุดเดียวกับ tools/build_cpa_samples.py แต่สร้างในหน่วยความจำ คำตอบนับด้วยมือจากเคสที่ใส่ตั้งใจ
+import * as K from "../cpa/cpakit.js";
+
+let pass = 0; const F = [];
+const ck = (name, got, want) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : F.push(`${name}\n      ได้    : ${JSON.stringify(got)}\n      ควรได้ : ${JSON.stringify(want)}`);
+  console.log(`  ${ok ? "✅" : "❌"} ${name}`);
+};
+const need = (fn) => typeof K[fn] === "function" ? K[fn] : () => { throw new Error(`ยังไม่มี ${fn}`); };
+const run = (name, f) => { try { f(); } catch (e) { F.push(`${name}: ${e.message}`); console.log(`  ❌ ${name}: ${e.message}`); } };
+
+const code = (p, n) => `ZZX${p}${String(n).padStart(3, "0")}-2026-C001-0001`;
+const TASK_HEAD = ["Contract Code", "Location Id", "Start Date"];
+const DRAFT_HEAD = ["Contract Code", "Location Id", "Start Date", "Task status", "Date Assign", "Assign", "Remark CPA"];
+const d = (y, m, dd) => new Date(y, m - 1, dd);
+
+const tasks = [1, 2, 3, 4, 5, 6].map((n) => code("A", n)).concat([code("B", 1), code("B", 2), code("L", 1), code("N", 1), code("N", 2), code("N", 3)]);
+const task = { header: TASK_HEAD, rows: tasks.map((c, i) => [c === code("A", 3) ? c.toLowerCase() + "  " : c, c.slice(0, 7), d(2026, 3, 1 + i)]) };
+const ASSIGN = { 1: "ปีม", 2: "กิ๊ก", 3: "ปีม", 4: "กิ๊ก", 5: "น้อง", 6: "ปีม" };
+const dr = (c, a, r, da) => [c, c ? c.slice(0, 7) : "ZZXBLANK", d(2026, 3, 1), "Approved", da, a, r];
+const draftRows = [];
+for (let n = 1; n <= 6; n++) {
+  if (n === 4) draftRows.push(dr(code("A", 4), null, null, null));
+  draftRows.push(dr(code("A", n), ASSIGN[n], n === 2 ? "Done 02/12/26" : null, d(2026, 12, 1)));
+}
+draftRows.push(dr(code("B", 1), null, null, null), dr(code("B", 2), "  ", null, null));
+for (let n = 1; n <= 3; n++) draftRows.push(dr(code("D", n), "กิ๊ก", "done 01/12/26", d(2026, 11, 28)));
+draftRows.push(dr(null, null, null, null));
+const draft = { name: "Draft", header: DRAFT_HEAD, rows: draftRows };
+const history = { name: "History", header: [...DRAFT_HEAD, "Moved Out Date"], rows: [
+  [...dr(code("L", 1), "น้อง", "Back to draft 2nd", d(2026, 11, 1)), d(2026, 11, 20)],
+  [...dr(code("Q", 1), "ปีม", "done 10/11/26", d(2026, 11, 1)), d(2026, 11, 20)],
+] };
+const TODAY = d(2026, 12, 3);
+
+console.log("\n━━ ① เลือกชีตต้นทาง ━━");
+run("pickSources", () => {
+  const ps = need("pickSources");
+  ck("ชีต Draft กับ History", ps([draft, history]).draft.name + "|" + ps([draft, history]).history.name, "Draft|History");
+  ck("ชีตชื่อ LOG ก็นับเป็นประวัติ", ps([draft, { ...history, name: "LOG" }]).history.name, "LOG");
+  ck("ไม่มีชีตชื่อ Draft ใช้ชีตแรกที่ไม่ใช่ประวัติ", ps([{ ...draft, name: "Sheet1" }]).draft.name, "Sheet1");
+  ck("ไม่มีประวัติ = null", ps([draft]).history, null);
+});
+
+console.log("\n━━ ② ชนคีย์ไฟล์แรกของงาน (ไม่มีชีต History) ━━");
+run("plan แรก", () => {
+  const p = need("plan")({ task, draft, history: null, today: TODAY });
+  ck("หัวชีต Draft = taskList + 5 คอลัมน์ (Status CPA กับ Submit Date CPA ติดมาด้วย ทีมเริ่มแยก Remark แล้ว พี่ปอนด์ 04/12/2026)", p.draftHeader, [...TASK_HEAD, "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"]);
+  ck("จำนวนแถว Draft เท่า taskList", p.draftRows.length, 12);
+  ck("สถานะ 12 แถว", p.status, ["found", "found", "found", "found", "found", "found", "noassign", "noassign", "new", "new", "new", "new"]);
+  ck("A002 ได้ Assign และ Remark เดิม", p.draftRows[1].slice(3), ["กิ๊ก", "Done 02/12/26", d(2026, 12, 1), null, null]);
+  ck("A003 คีย์ตัวเล็กมีเว้นวรรคท้ายยังเจอ", p.draftRows[2][3], "ปีม");
+  ck("A004 ซ้ำสองแถว เลือกแถวที่มี Assign", p.draftRows[3][3], "กิ๊ก");
+  ck("คีย์ใน taskList คงค่าเดิมตามไฟล์ ไม่ถูกแปลง", p.draftRows[2][0], code("A", 3).toLowerCase() + "  ");
+  ck("แถวใหม่ Assign ว่างก่อนแบ่ง", p.draftRows[11].slice(3), [null, null, null, null, null]);
+  ck("ค่าเริ่มต้นแบ่งเฉพาะแถวใหม่ (งานเดิมที่ Assign ว่างคงว่างตามประวัติ พี่เคาะ 03/12/2026)", p.toAssign, [8, 9, 10, 11]);
+  ck("สถิติ", p.stats, { task: 12, found: 6, noassign: 2, new: 4, moved: 3, keptHistory: 0, returned: 0, dupKeys: 1, blankTaskKeys: 0, skippedBlankDraft: 1 });
+  ck("หัวชีต History = หัว Draft เดิม + Moved Out Date + Moved Out Round", p.historyHeader, [...DRAFT_HEAD, "Moved Out Date", "Moved Out Round"]);
+  ck("ออกจาก Draft ครั้งแรก รอบ = 1", p.historyRows.map((r) => r[8]), [1, 1, 1]);
+  ck("History = D001..D003 พร้อมค่าเดิมและวันที่วันนี้", p.historyRows.map((r) => [r[0], r[5], r[6], r[7]]),
+    [1, 2, 3].map((n) => [code("D", n), "กิ๊ก", "done 01/12/26", TODAY]));
+  ck("รายชื่อจาก Assign เรียงตามจำนวนงาน", p.names, [{ name: "กิ๊ก", count: 5 }, { name: "ปีม", count: 3 }, { name: "น้อง", count: 1 }]);
+});
+
+run("plan เปิดตัวเลือกแบ่งงานเดิมที่ยังไม่มีคนรับด้วย", () => {
+  const p = need("plan")({ task, draft, history: null, today: TODAY, assignBlank: true });
+  ck("ต้องแบ่ง = noassign 2 + new 4", p.toAssign, [6, 7, 8, 9, 10, 11]);
+});
+
+run("Status CPA กับ Submit Date CPA ในไฟล์เดิมติดมาด้วย ไม่หายรอบถัดไป", () => {
+  const H2 = [...DRAFT_HEAD, "Status CPA", "Submit Date CPA"];
+  const dS = { name: "Draft", header: H2, rows: [[...dr(code("A", 1), "ปีม", "Done", d(2026, 12, 1)), "Done", d(2026, 12, 2)]] };
+  const tA = { header: TASK_HEAD, rows: [[code("A", 1), "ZZXA001", d(2026, 3, 1)]] };
+  const pS = need("plan")({ task: tA, draft: dS, history: null, today: TODAY });
+  ck("ค่าสองคอลัมน์ติดมา", pS.draftRows[0].slice(6), ["Done", d(2026, 12, 2)]);
+});
+
+console.log("\n━━ ③ รอบถัดไป (ไฟล์รอบก่อนมีชีต History) ━━");
+run("plan รอบสอง", () => {
+  const p = need("plan")({ task, draft, history, today: TODAY });
+  ck("L001 ที่อยู่ใน History กลับมา ได้ชื่อคนเดิม", [p.status[8], p.draftRows[8][3], p.draftRows[8][4]], ["found", "น้อง", "Back to draft 2nd"]);
+  ck("แถวใหม่เหลือ 3", p.stats.new, 3);
+  ck("History เป็นบันทึกสะสม: ประวัติเดิมครบ L001 Q001 (L001 ถูก Reject กลับมาก็ไม่ลบ) แล้วต่อด้วย D001..D003 วันนี้", p.historyRows.map((r) => [r[0], r[7], r[8]]),
+    [[code("L", 1), d(2026, 11, 20), 1], [code("Q", 1), d(2026, 11, 20), 1], [code("D", 1), TODAY, 1], [code("D", 2), TODAY, 1], [code("D", 3), TODAY, 1]]);
+  ck("keptHistory 2", p.stats.keptHistory, 2);
+  ck("L001 กลับมาจาก History นับเป็นงาน Reject กลับมา 1", p.stats.returned, 1);
+});
+
+run("ไฟล์รอบก่อนเป็นผลของหน้านี้เอง (ชีต Draft หัวแบบ taskList + 3 คอลัมน์)", () => {
+  const p1 = need("plan")({ task, draft, history: null, today: TODAY });
+  const done = need("assign")(p1, ["ปีม", "กิ๊ก", "น้อง"], 7);
+  const prevDraft = { name: "Draft", header: p1.draftHeader, rows: done.rows };
+  const p2 = need("plan")({ task, draft: prevDraft, history: { name: "History", header: p1.historyHeader, rows: p1.historyRows }, today: d(2026, 12, 4) });
+  ck("รอบสองทุกแถวเจอ ไม่มีแถวใหม่ งานเดิมที่ว่าง 2 แถวยังว่าง", [p2.stats.found, p2.stats.new, p2.stats.noassign], [10, 0, 2]);
+  ck("ชื่อคนที่แบ่งรอบแรกติดมา", p2.draftRows.map((r) => r[3]), done.rows.map((r) => r[3]));
+  ck("History คงเดิม 3 แถว วันที่เดิม", p2.historyRows.map((r) => r[r.length - 2]), [TODAY, TODAY, TODAY]);
+  // ไฟล์รอบก่อนที่ชีต Draft มีคอลัมน์ที่ History ยังไม่มี (ของจริง: taskList มี Submit Date to Draft แต่ draftContract เดิมไม่มี)
+  const h0 = { name: "History", header: ["Contract Code", "Assign", "Moved Out Date", "Moved Out Round"], rows: [[code("Q", 1), "ปีม", d(2026, 11, 20), 1]] };
+  const d0 = { name: "Draft", header: ["Contract Code", "Submit Date to Draft", "Assign"], rows: [[code("Q", 2), d(2026, 12, 1), "กิ๊ก"]] };
+  const p3 = need("plan")({ task: { header: TASK_HEAD, rows: [] }, draft: d0, history: h0, today: TODAY });
+  ck("Moved Out Date กับ Moved Out Round อยู่ท้ายสุดเสมอ คอลัมน์ใหม่ไปอยู่ก่อนหน้า", p3.historyHeader, ["Contract Code", "Assign", "Submit Date to Draft", "Moved Out Date", "Moved Out Round"]);
+});
+
+run("งานถูก Reject วนกลับมาแล้วออกจาก Draft อีกครั้ง (พี่ปอนด์ถาม 03/12/2026)", () => {
+  // รอบนี้ L001 อยู่ใน Draft (กลับมาจาก History) แต่ taskList วันนี้ไม่มีแล้ว = ออกจาก Draft เป็นครั้งที่ 2
+  const t2 = { header: TASK_HEAD, rows: task.rows.filter((r) => !String(r[0]).startsWith(code("L", 1).slice(0, 7))) };
+  const dL = { name: "Draft", header: DRAFT_HEAD, rows: [dr(code("L", 1), "น้อง", "Back to draft 3rd", d(2026, 12, 2))] };
+  const p = need("plan")({ task: t2, draft: dL, history, today: TODAY });
+  const L = p.historyRows.filter((r) => r[0] === code("L", 1));
+  ck("L001 มี 2 แถวใน History รอบ 1 กับรอบ 2", L.map((r) => [r[6], r[7], r[8]]), [["Back to draft 2nd", d(2026, 11, 20), 1], ["Back to draft 3rd", TODAY, 2]]);
+  const oldNoRound = { ...history, header: [...DRAFT_HEAD, "Moved Out Date"] };
+  ck("History เก่าที่ยังไม่มีคอลัมน์รอบ เติมให้เอง", need("plan")({ task: t2, draft: dL, history: oldNoRound, today: TODAY }).historyRows.map((r) => r[8]), [1, 1, 2]);
+});
+
+run("งานเก่าที่ Assign ว่างกับงานใหม่ เฉลี่ยตามคนแยกกันทั้งสองกลุ่ม (พี่ปอนด์ 04/12/2026)", () => {
+  const p = need("plan")({ task, draft, history: null, today: TODAY, assignBlank: true });
+  const spread = (xs) => { const c = {}; for (const x of xs) c[x] = (c[x] || 0) + 1; const v = Object.values(c); return Math.max(...v) - Math.min(...v); };
+  let worstOld = 0, worstNew = 0, worstAll = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = need("assign")(p, ["ปีม", "กิ๊ก"], seed);
+    const olds = p.toAssign.filter((i) => p.status[i] === "noassign").map((i) => r.byRow[i]);
+    const news = p.toAssign.filter((i) => p.status[i] === "new").map((i) => r.byRow[i]);
+    worstOld = Math.max(worstOld, spread(olds)); worstNew = Math.max(worstNew, spread(news)); worstAll = Math.max(worstAll, spread([...olds, ...news]));
+  }
+  ck("60 รอบสุ่ม งานเก่า 2 งาน 2 คน ได้คนละ 1 ทุกรอบ , งานใหม่ 4 งาน ได้คนละ 2 ทุกรอบ , รวมห่างไม่เกิน 1", [worstOld, worstNew, worstAll], [0, 0, 0]);
+  const dRemark = { name: "Draft", header: DRAFT_HEAD, rows: [dr(code("B", 1), null, "Back to draft", null)] };
+  const tB = { header: TASK_HEAD, rows: [[code("B", 1), "ZZXB001", d(2026, 3, 1)]] };
+  const pb = need("plan")({ task: tB, draft: dRemark, history: null, today: TODAY, assignBlank: true });
+  ck("งานเก่าที่ได้ชื่อจากการแบ่ง Remark CPA เดิมไม่หาย", need("assign")(pb, ["ปีม"], 1).rows[0].slice(3, 6), ["ปีม", "Back to draft", TODAY]);
+});
+
+console.log("\n━━ ④ แบ่งงานเฉลี่ยแบบสุ่ม ━━");
+run("assign", () => {
+  const a = need("assign");
+  const p = need("plan")({ task, draft, history: null, today: TODAY });
+  const p0 = p;
+  ck("ค่าเริ่มต้น 4 แถวใหม่ 3 คน ห่างกันไม่เกิน 1", (() => { const v = Object.values(a(p0, ["ปีม", "กิ๊ก", "น้อง"], 5).perPerson); return [v.reduce((x, y) => x + y, 0), Math.max(...v) - Math.min(...v) <= 1]; })(), [4, true]);
+  const pb = need("plan")({ task, draft, history: null, today: TODAY, assignBlank: true });
+  const r = a(pb, ["ปีม", "กิ๊ก", "น้อง"], 42);
+  ck("6 แถว 3 คน ได้คนละ 2", Object.values(r.perPerson).sort(), [2, 2, 2]);
+  ck("แถวที่ไม่ต้องแบ่งไม่ถูกแตะ", r.rows.slice(0, 6).map((x) => x[3]), pb.draftRows.slice(0, 6).map((x) => x[3]));
+  ck("แถวที่แบ่งได้ Date Assign วันนี้", r.rows.slice(6).map((x) => x[5]), Array(6).fill(TODAY));
+  ck("แถวที่แบ่งไม่มี Remark", r.rows.slice(6).map((x) => x[4]), Array(6).fill(null));
+  ck("seed เดิมได้ผลเดิม", a(pb, ["ปีม", "กิ๊ก", "น้อง"], 42).rows.map((x) => x[3]), r.rows.map((x) => x[3]));
+  const seeds = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => a(pb, ["ปีม", "กิ๊ก", "น้อง"], s).rows.map((x) => x[3]).join()));
+  ck("seed ต่างกันได้ลำดับต่างกันมากกว่า 1 แบบ", seeds.size > 1, true);
+  const r4 = a(pb, ["ปีม", "กิ๊ก", "น้อง", "ฟ้า"], 3);
+  ck("6 แถว 4 คน ห่างกันไม่เกิน 1", Math.max(...Object.values(r4.perPerson)) - Math.min(...Object.values(r4.perPerson)) <= 1, true);
+  ck("6 แถว 4 คน ทุกคนมีชื่อในผล (อย่างน้อย 1)", Object.keys(r4.perPerson).length, 4);
+  ck("ไม่ได้เลือกคน = ไม่แบ่ง ปล่อยว่าง", a(pb, [], 1).rows.slice(6).map((x) => x[3]), Array(6).fill(null));
+  ck("ชื่อซ้ำหรือว่างถูกตัด", Object.keys(a(pb, ["ปีม", " ปีม ", "", "กิ๊ก"], 1).perPerson).sort(), ["กิ๊ก", "ปีม"]);
+  ck("ไม่แก้ข้อมูลของ plan เดิม", pb.draftRows[6][3], null);
+});
+
+console.log("\n━━ ⑤ แก้ชื่อคนรายแถวในเว็บ ━━");
+run("override", () => {
+  const p = need("plan")({ task, draft, history: null, today: TODAY });
+  const r = need("assign")(p, ["ปีม", "กิ๊ก"], 9);
+  const o = need("override");
+  const x = o(p, r, { 6: "น้อง", 8: "", 0: "ฟ้า" });
+  ck("งานเดิมที่ว่าง เลือกชื่อแล้วได้ Assign และ Date Assign วันนี้", x.rows[6].slice(3, 6), ["น้อง", null, TODAY]);
+  ck("งานใหม่เลือกว่าง กลับเป็นว่างทั้ง Assign และ Date Assign", [x.rows[8][3], x.rows[8][5]], [null, null]);
+  ck("แก้งานที่มีคนรับแล้ว เปลี่ยนชื่อ คง Remark เดิม Date Assign วันนี้", [x.rows[0][3], x.rows[0][4], x.rows[0][5]], ["ฟ้า", null, TODAY]);
+  ck("นับต่อคนรวมที่แก้", x.perPerson["น้อง"], 1);
+  ck("ไม่แก้ผลเดิม", r.rows[6][3], null);
+});
+
+console.log("\n━━ ⑥ ชื่อไฟล์และหัวคอลัมน์ ━━");
+run("outName", () => ck("ชื่อไฟล์ล้อชื่อ taskList (พี่เคาะ 03/12/2026)", need("outName")(TODAY), "draftContract 03-12-2026.xlsx"));
+run("findCol", () => {
+  const f = need("findCol");
+  ck("หาแบบไม่สนตัวพิมพ์และเว้นวรรค", f([" contract  code ", "x"], "Contract Code"), 0);
+  ck("ไม่เจอ -1", f(["a"], "Assign"), -1);
+});
+run("ไม่มีคอลัมน์ Contract Code", () => {
+  let msg = "";
+  try { need("plan")({ task: { header: ["Code"], rows: [] }, draft, history: null, today: TODAY }); } catch (e) { msg = e.message; }
+  ck("ฟ้องชื่อคอลัมน์และไฟล์", /Contract Code/.test(msg) && /taskList/.test(msg), true);
+});
+
+console.log("\n━━ ⑦ ชีต Summary: งานที่ Remark CPA ว่าง แยกคนแยก Submit Date to Draft ━━");
+run("summary", () => {
+  const sm = need("summary");
+  const H = ["Contract Code", "Submit Date to Draft", "Assign", "Remark CPA", "Date Assign"];
+  const R = [
+    ["C1", d(2026, 12, 2), "กิ๊ก", null, null],
+    ["C2", d(2026, 12, 2), "กิ๊ก", "  ", null],
+    ["C3", d(2026, 12, 3), "กิ๊ก", null, null],
+    ["C4", d(2026, 12, 2), "กิ๊ก", "Done 02/12/26", null],
+    ["C5", d(2026, 12, 1), "ปีม", null, null],
+    ["C6", null, "ปีม", null, null],
+    ["C7", d(2026, 12, 3), null, null, null],
+    ["C8", d(2026, 12, 3), "น้อง", "done", null],
+  ];
+  const s = sm({ draftHeader: H }, R);
+  ck("หัว", s.header, ["Assign / Submit Date to Draft", "ยังไม่ทำ (Remark CPA ว่าง)"]);
+  ck("แถว คนเรียงตามจำนวนมากไปน้อย วันที่เก่าไปใหม่ ว่างไว้ท้าย ยังไม่มีคนรับไว้ท้ายสุด ตัดคนที่ไม่มีงานค้าง", s.rows, [
+    ["กิ๊ก", 3], [d(2026, 12, 2), 2], [d(2026, 12, 3), 1],
+    ["ปีม", 2], [d(2026, 12, 1), 1], ["(ไม่มีวันที่)", 1],
+    ["(ยังไม่มีคนรับ)", 1], [d(2026, 12, 3), 1],
+    ["รวม", 6],
+  ]);
+  ck("แถวชื่อคนกับแถวรวม (ไว้ทำตัวหนา)", s.boldRows, [0, 3, 6, 8]);
+  ck("ไม่มีคอลัมน์ Submit Date to Draft = ฟ้องชื่อคอลัมน์", (() => { try { sm({ draftHeader: ["Assign", "Remark CPA"] }, []); return ""; } catch (e) { return /Submit Date to Draft/.test(e.message); } })(), true);
+});
+console.log("\n━━ ⑧ ตรวจไฟล์ก่อนชน ผิด = ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━");
+run("checkFile", () => {
+  const chk = need("checkFile");
+  const H = ["Contract Code", "Location Id", "Submit Date to Draft"];
+  const ok = chk("task", H, [[code("A", 1), "X", d(2026, 12, 2)], [code("A", 2), "X", null]]);
+  ck("ไฟล์ถูก ไม่มีอะไรผิด", [ok.missing, ok.errors.length], [[], 0]);
+  const bad = chk("task", H, [
+    [code("A", 1), "X", d(2026, 12, 2)],
+    [null, "X", d(2026, 12, 2)],
+    [code("A", 1).toLowerCase() + " ", "X", null],
+    [code("A", 3), "X", "Backlog"],
+  ], [2, 3, 5, 6]);
+  ck("แถวที่ผิดตามเลขแถว Excel จริง (แถว 4 ว่างทั้งแถวถูกข้ามไปแล้ว)", [...bad.byRow.keys()], [3, 5, 6]);
+  ck("ข้อความแต่ละแถว", [...bad.byRow.values()], [
+    "Contract Code ว่าง ต้องมีค่า",
+    "Contract Code ซ้ำกับแถว 2",
+    "Submit Date to Draft ต้องเป็นวันที่ เช่น 2026-12-02 หรือเว้นว่าง"]);
+  ck("ไม่มีคอลัมน์ Contract Code = ขาดคอลัมน์ ไม่ตรวจรายแถว", chk("task", ["Location Id"], [["X"]]).missing, ["Contract Code"]);
+  ck("ไม่มีคอลัมน์ Submit Date to Draft ไม่นับว่าขาด (Summary ข้ามเอง)", chk("task", ["Contract Code"], [[code("A", 1)]]).missing, []);
+  ck("draftContract ต้องมี 4 คอลัมน์ ขาด Assign กับ Date Assign", chk("draft", ["Contract Code", "Remark CPA"], []).missing, ["Assign", "Date Assign"]);
+  ck("draftContract ค่าใน Date Assign เป็นข้อความได้ (ไฟล์จริงมี Backlog)", chk("draft", ["Contract Code", "Assign", "Remark CPA", "Date Assign"], [[code("A", 1), null, null, "Backlog"]]).errors.length, 0);
+  ck("draftContract บังคับกรอกแค่ Contract Code (พี่ปอนด์ 04/12/2026) แถวที่มีข้อมูลแต่รหัสว่าง = ผิด", [...chk("draft", ["Contract Code", "Assign", "Remark CPA", "Date Assign"], [[null, "ปีม", null, null]]).byRow.values()], ["Contract Code ว่าง ต้องมีค่า"]);
+  const rs = need("rulesSheet")("draft", ["Contract Code", "Remark CPA"]);
+  ck("ชีตกติกา หัว", rs[0], ["คอลัมน์", "ต้องมีคอลัมน์", "ต้องมีค่า", "กติกา", "ในไฟล์นี้"]);
+  ck("ชีตกติกาบอกคอลัมน์ที่ไม่พบ", rs.slice(1).map((r) => [r[0], r[4]]), [["Contract Code", "พบ"], ["Assign", "ไม่พบ"], ["Remark CPA", "พบ"], ["Date Assign", "ไม่พบ"], ["Status CPA", "ไม่พบ"], ["Submit Date CPA", "ไม่พบ"]]);
+});
+
+console.log(`\n${F.length ? "❌" : "✅"} ผ่าน ${pass} ตก ${F.length}`);
+if (F.length) { console.log(F.join("\n")); process.exit(1); }

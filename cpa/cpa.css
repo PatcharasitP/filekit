@@ -1,0 +1,123 @@
+/* หน้า CPA Draft Contract
+   โทนฟ้ากับแดงตามที่พี่ปอนด์ขอ 04/12/2026 ใช้แค่สี ไม่มีโลโก้หรือชื่อแบรนด์ ; โทนสว่างอย่างเดียว ไม่มีโหมดมืด (พี่สั่ง 04/12/2026)
+   คุมให้เข้ากัน: พื้นเทาเย็น การ์ดขาว ใช้สีจริงแค่ 2 สี ไม่มีเขียว ไม่มีส้ม
+   ฟ้า = โครงหน้าและสิ่งที่เลือกแล้ว , แดง = จุดที่ต้องลงมือ (ปุ่มดาวน์โหลด ตัวเลขงานที่ยังไม่ทำ)
+   ตัวอักษรทุกคู่สีผ่าน 4.5:1 */
+@font-face{font-family:"FK Sarabun";src:url("../vendor/fonts/Sarabun-Regular.woff2") format("woff2");font-weight:400;font-display:fallback}
+@font-face{font-family:"FK Sarabun";src:url("../vendor/fonts/Sarabun-SemiBold.woff2") format("woff2");font-weight:600;font-display:fallback}
+@font-face{font-family:"FK Sarabun";src:url("../vendor/fonts/Sarabun-Bold.woff2") format("woff2");font-weight:700;font-display:fallback}
+:root{
+  --bg:#f3f5f9;--card:#ffffff;--ink:#1b2333;--muted:#5d6678;--faint:#5f6879;--line:#e4e8ef;--soft:#f7f9fc;
+  --blue:#1462c4;--blue-soft:#eaf2fc;--blue-line:#b9d1f0;
+  --red:#c8102e;--red-soft:#fdecef;
+  --shadow:0 1px 2px rgba(23,35,60,.04),0 4px 16px rgba(23,35,60,.04);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "FK Sarabun","Leelawadee UI",Tahoma,system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:36px 16px 64px;display:flex;flex-direction:column;gap:16px}
+
+header{margin-bottom:4px}
+header h1{font-size:28px;font-weight:700;margin:0;letter-spacing:0}
+header p{margin:2px 0 0;color:var(--muted)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:var(--shadow)}
+.step{display:flex;align-items:center;gap:10px;margin:0 0 16px}
+.step b{display:grid;place-items:center;min-width:30px;height:24px;font-size:13px;font-weight:700;color:var(--blue);background:var(--blue-soft);border-radius:7px;padding:0 6px}
+.step h2{font-size:19px;font-weight:600;margin:0}
+
+/* ช่องใส่ไฟล์ */
+.drops{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.drops{grid-template-columns:1fr}}
+.drop{position:relative;border:1.5px dashed #c6cedc;border-radius:12px;padding:18px 20px;background:var(--soft);cursor:pointer;min-height:140px;display:flex;flex-direction:column;gap:2px;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--blue);background:var(--blue-soft)}
+.drop:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.drop .ic{width:28px;height:28px;fill:none;stroke:var(--blue);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-bottom:6px}
+.drop .t{font-weight:600;font-size:17px}
+.drop .h{color:var(--muted);font-size:14px}
+.drop .h2{font-size:13px;color:var(--faint)}
+.drop .f{margin-top:auto;padding-top:6px;font-size:14px;color:var(--blue);font-weight:600;word-break:break-all}
+.drop.done{border-style:solid;border-color:var(--blue-line);background:var(--blue-soft)}
+.drop.done .h2{display:none}
+.drop.done .f{display:none} /* ชื่อไฟล์ซ้ำกับหัวช่อง พี่ให้เอาออก 04/12/2026 ; ชื่อจริงดูได้เมื่อชี้ที่ช่อง */
+.drop.bad{border-style:solid;border-color:var(--red);background:var(--red-soft)}
+.drop.bad .f{color:var(--red)}
+
+/* การ์ดตัวเลข: แถวงานเต็มความกว้าง 5 ช่องเท่ากัน ; ประวัติเป็นแถบยาวแถวล่าง */
+.group+.group{margin-top:16px}
+.group .gl{font-size:13px;font-weight:600;color:var(--faint);margin:0 0 8px}
+.chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.chip{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.chip .n{font-size:26px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.chip .l{font-size:13px;color:var(--muted);margin-top:2px}
+.chip.new .n{color:var(--blue)}
+.chip.warn{background:var(--red-soft);border-color:#f6c9d1}
+.chip.warn .n{color:var(--red)}
+.group.solo .chips{grid-template-columns:1fr}
+.group.solo .chip{display:flex;align-items:center;justify-content:space-between;padding:10px 16px}
+.group.solo .chip .n{order:2;font-size:20px}
+.group.solo .chip .l{order:1;font-size:14px;margin:0}
+@media (max-width:640px){.chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.note{font-size:14px;color:var(--muted);margin:6px 0 0}
+.note.warn{color:var(--red)}
+#notes .note{margin:12px 0 0}
+
+/* แบ่งงาน */
+.people{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.person{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:5px 8px 5px 10px;cursor:pointer;user-select:none;background:var(--card);font-weight:600;transition:border-color .15s,background .15s}
+.person:hover{border-color:var(--blue-line)}
+.person input{accent-color:var(--blue);width:16px;height:16px;margin:0}
+.person .c{font-size:12px;font-weight:600;color:var(--faint);background:var(--soft);border-radius:999px;padding:0 8px;line-height:20px}
+.person:has(input:checked){border-color:var(--blue-line);background:var(--blue-soft)}
+.person:has(input:checked) .c{color:#fff;background:var(--blue)}
+.person .x{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--faint);cursor:pointer}
+.person .x:hover{color:var(--red)}
+.add{display:flex;gap:8px;margin:0 0 4px}
+input[type=text],select{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+input[type=text]{flex:1;min-width:0}
+input[type=text]:hover,select:hover{border-color:var(--blue-line)}
+button{font:inherit;font-size:15px;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--blue);border-radius:10px;padding:8px 16px;cursor:pointer}
+button:hover{border-color:var(--blue);background:var(--blue-soft)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.share{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:16px 0 0}
+.share em{font-style:normal;font-size:14px;color:var(--muted);margin-right:4px}
+.share span{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 12px;font-size:14px}
+.share span b{font-weight:600}
+
+/* ตารางอยู่ในกรอบมุมมน หัวตารางพื้นอ่อน */
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+.wrap:empty,.wrap:has(table:empty){display:none}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-weight:600;font-size:13px;color:var(--faint);text-align:left;background:var(--soft);border-bottom:1px solid var(--line);padding:9px 12px;white-space:nowrap}
+.tbl td{border-bottom:1px solid var(--line);padding:7px 12px;vertical-align:middle}
+.tbl tbody tr:last-child td{border-bottom:0}
+.tbl tbody tr:hover td{background:#fafbfd}
+.tbl td.code{font-variant-numeric:tabular-nums;word-break:break-all}
+.tbl select{font-size:14px;padding:4px 8px;border-radius:8px;max-width:170px}
+@media (max-width:640px){.tbl .loc{display:none}.tbl td,.tbl th{padding:7px 6px}}
+
+/* ดาวน์โหลด */
+button.primary{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--red);border-color:var(--red);color:#fff;font-weight:600;padding:10px 20px;font-size:16px;box-shadow:0 2px 8px rgba(200,16,46,.22)}
+button.primary:hover{background:#b30e29;border-color:#b30e29}
+button.primary svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button.big{width:100%;padding:15px 20px;font-size:17px;border-radius:12px}
+.nw{white-space:nowrap}
+
+.err{background:var(--red-soft);color:var(--red);border-radius:10px;padding:10px 14px;font-size:15px;margin:12px 0 0}
+footer{color:var(--faint);font-size:13px;text-align:center;margin-top:6px}
+footer a{color:inherit}
+/* มือถือ: รหัสสัญญาไม่ขาดกลางรหัส , ปุ่มโหลดขึ้นสองบรรทัด คำว่าดาวน์โหลดบน ชื่อไฟล์ล่าง (ภาพ 375 px 04/12/2026) */
+@media (max-width:640px){
+  .card{padding:18px 16px}
+  .tbl td.code{word-break:normal;white-space:nowrap;font-size:13px}
+  button.primary svg{display:none}
+  button.big .nw{display:block}
+}
+button.link{display:block;margin:12px 0 0 auto;border:0;background:none;padding:2px 0;font-size:14px;font-weight:600;color:var(--blue)}
+button.link:hover{background:none;text-decoration:underline}
+.err ul{margin:6px 0 8px;padding-left:20px}
+.err button{margin-top:4px;color:var(--red);border-color:#f2b8c2}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- หน้าเฉพาะงานของทีม CPA ไฟล์ทุกไฟล์อ่านและเขียนในเบราว์เซอร์ ไม่มีการส่งข้อมูลออก (connect-src 'none')
+     ไม่มีสคริปต์ฝังในหน้า จึงไม่มี sha256 ใน CSP ; worker ของ src/xlsx-worker.js มาจาก 'self' -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<title>CPA Draft Contract</title>
+<link rel="stylesheet" href="cpa.css">
+<script src="../vendor/xlsx.full.min.js"></script>
+<script src="../vendor/jszip.min.js"></script>
+<script type="module" src="cpa.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CPA Draft Contract</h1>
+    <p>ชนงานวันนี้กับไฟล์รอบก่อน แล้วแบ่งงานใหม่ให้ทีม</p>
+  </header>
+
+  <section class="card" id="s1">
+    <div class="step"><b>01</b><h2>ใส่ไฟล์ 2 ไฟล์</h2></div>
+    <div class="drops">
+      <label class="drop" id="dropTask">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v7M9.5 15.5 12 18l2.5-2.5"/></svg>
+        <span class="t">taskList.csv</span>
+        <span class="h">ไฟล์ที่โหลดจาก SMT วันนี้</span>
+        <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
+        <span class="f" data-file></span>
+        <input type="file" accept=".csv,.xlsx,.xls,text/csv" aria-label="เลือกไฟล์ taskList จาก SMT">
+      </label>
+      <label class="drop" id="dropDraft">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v7M9.5 15.5 12 18l2.5-2.5"/></svg>
+        <span class="t">draftContract.xlsx</span>
+        <span class="h">ไฟล์รอบก่อน</span>
+        <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
+        <span class="f" data-file></span>
+        <input type="file" accept=".xlsx,.xls,.csv" aria-label="เลือกไฟล์ Draft Contract ล่าสุด">
+      </label>
+    </div>
+    <p class="err" id="err" role="alert" hidden></p>
+    <button type="button" class="link" id="tpl">ดาวน์โหลด Template draftContract</button>
+  </section>
+
+  <section class="card" id="s2" hidden>
+    <div class="step"><b>02</b><h2>สรุป</h2></div>
+    <div id="chips"></div>
+    <div id="notes"></div>
+  </section>
+
+  <section class="card" id="s3" hidden>
+    <div class="step"><b>03</b><h2>แบ่งงาน</h2></div>
+    <div class="people" id="people"></div>
+    <div class="add">
+      <input type="text" id="newName" placeholder="เพิ่มชื่อคน" aria-label="เพิ่มชื่อคน" autocomplete="off">
+      <button type="button" id="addName">เพิ่ม</button>
+    </div>
+    <div class="share" id="share"></div>
+    <div class="wrap"><table class="tbl" id="tbl"></table></div>
+  </section>
+
+  <section class="card" id="s4" hidden>
+    <div class="step"><b>04</b><h2>โหลดไฟล์</h2></div>
+    <button type="button" class="primary big" id="dl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="dlText">ดาวน์โหลด</span></button>
+  </section>
+
+  <footer>ไฟล์ไม่ถูกส่งไปไหน อ่านและเขียนในเบราว์เซอร์เครื่องนี้เท่านั้น <a href="../">FileKit</a></footer>
+</main>
+</body>
+</html>

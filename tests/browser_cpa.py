@@ -1,0 +1,308 @@
+# หน้า CPA Draft Contract (cpa/) ตรวจด้วยเบราว์เซอร์จริง: ใส่ไฟล์สมมติ เลือกคน แก้ชื่อรายแถว โหลดไฟล์ผลแล้วเปิดด้วย openpyxl
+#
+# ‼️ คำตอบนับเองจากเคสที่ใส่ตั้งใจใน tools/build_cpa_samples.py (ไม่ได้อ่านจากหน้าเว็บมาเป็นคำตอบ)
+#    taskList 12 แถว: เจอมีคนรับ 6 (A001..A006) , เจอแต่ Assign ว่าง 2 (B001 B002) , ใหม่ 4 (L001 N001..N003)
+#    draftContract ชีต Draft: D001..D003 ไม่อยู่ใน taskList ต้องไปชีต History ; A004 ซ้ำสองแถว แถวหลังมีชื่อ "กิ๊ก"
+# ถ้าผิดจะรู้ได้ยังไง: ทุกข้อเทียบค่าที่รู้คำตอบ ทั้งบนจอและในไฟล์ที่โหลด ; รอบสองใช้ไฟล์ผลรอบแรกเป็นไฟล์เดิม
+#
+# รัน: tests/run.sh browser_cpa
+import datetime
+import re
+import os
+import pathlib
+import sys
+import tempfile
+
+import openpyxl
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import fkui  # noqa: E402
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FIX = ROOT / "tests" / "fixtures"
+# ใส่ไฟล์ด้วยชื่อเดียวกับไฟล์จริงของทีม (taskList.csv , draftContract.xlsx) หน้าจอและภาพจะได้ตรงกับที่คนใช้เห็น
+import shutil  # noqa: E402
+_REAL = pathlib.Path(tempfile.mkdtemp(prefix="cpa_real_names_"))
+TASK = _REAL / "taskList.csv"
+DRAFT = _REAL / "draftContract.xlsx"
+TASKX = _REAL / "taskList.xlsx"
+shutil.copy(FIX / "cpa-taskList.csv", TASK)
+shutil.copy(FIX / "cpa-draftContract.xlsx", DRAFT)
+shutil.copy(FIX / "cpa-taskList.xlsx", TASKX)
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="filekit_cpa_"))
+SHOTS = pathlib.Path(os.environ.get("CPA_SHOTS", TMP))
+SHOTS.mkdir(parents=True, exist_ok=True)
+URL = fkui.BASE + "/cpa/"  # ฐาน URL มาจาก FK_BASE (fkui.BASE อ่านให้)
+TODAY = datetime.date.today()
+OUTNAME = f"draftContract {TODAY:%d-%m-%Y}.xlsx"
+
+passed, failed = 0, []
+
+
+def ck(name, got, want):
+    global passed
+    ok = got == want
+    print(("  ✅ " if ok else "  ❌ ") + name + ("" if ok else f"\n      ได้    : {got!r}\n      ควรได้ : {want!r}"))
+    if ok:
+        passed += 1
+    else:
+        failed.append(name)
+
+
+def code(p, n):
+    return f"ZZX{p}{n:03d}-2026-C001-0001"
+
+
+def chips(page):
+    return [t.strip() for t in page.locator("#chips .chip .n").all_inner_texts()]
+
+
+def put(page, box, path):
+    page.set_input_files(f"{box} input", str(path))
+    page.wait_for_function(f"() => document.querySelector('{box}').classList.contains('done') || document.querySelector('{box}').classList.contains('bad')", timeout=15000)
+
+
+def download(page):
+    with page.expect_download(timeout=20000) as d:
+        page.click("#dl")
+    dl = d.value
+    out = TMP / dl.suggested_filename
+    dl.save_as(out)
+    return dl.suggested_filename, out
+
+
+def rows_of(ws):
+    head = [c.value for c in ws[1]]
+    return head, [[c.value for c in r] for r in ws.iter_rows(min_row=2)]
+
+
+with sync_playwright() as pw:
+    br = pw.chromium.launch()
+    ctx = br.new_context(accept_downloads=True, viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    errs = []
+    page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.goto(URL)
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+
+    print("\n━━ ① ใส่ไฟล์สลับช่องต้องฟ้อง ━━")
+    put(page, "#dropTask", DRAFT)
+    put(page, "#dropDraft", DRAFT)
+    ck("ฟ้องว่าใส่สลับช่อง", "สลับช่อง" in page.inner_text("#err"), True)
+    ck("ยังไม่โชว์ผล", page.is_visible("#s2"), False)
+    ck("ไม่มีป้ายอธิบายเหนือรายชื่อ (พี่ปอนด์สั่งเอาออก 04/12/2026)", page.locator("#s3 > .gl").count(), 0)
+    ck("หัวขั้น 02 สรุป 03 แบ่งงาน ไม่มีคำอธิบายใต้หัว (พี่ปอนด์ 04/12/2026)", (page.inner_text("#s2 h2"), page.inner_text("#s3 h2"), page.locator("#s3 > p.note").count()), ("สรุป", "แบ่งงาน", 0))
+    ck("หัวช่องใส่ไฟล์เป็นชื่อไฟล์จริง (พี่ปอนด์ 03/12/2026)", page.locator(".drop .t").all_inner_texts(), ["taskList.csv", "draftContract.xlsx"])
+
+    print("\n━━ ② ใส่ถูกช่อง ━━")
+    put(page, "#dropTask", TASK)
+    page.wait_for_selector("#s2:not([hidden])", timeout=10000)
+    ck("ข้อความผิดหายไป", page.is_visible("#err"), False)
+    ck("ป้ายสรุปตามคำพี่ แถวใน taskList งานเก่า งานใหม่ งานที่ยังไม่ทำ แถวใน History", page.locator("#chips .chip .l").all_inner_texts(), ["แถวใน taskList", "งานใหม่", "งานเก่า", "ทำแล้ว", "งานที่ยังไม่ทำ", "แถวใน History"])
+    ck("ใส่ไฟล์แล้วไม่มีบรรทัดชื่อไฟล์ซ้ำใต้หัวช่อง (พี่ปอนด์ 04/12/2026)", [page.is_visible("#dropTask [data-file]"), page.is_visible("#dropDraft [data-file]")], [False, False])
+    ck("หัวช่องใส่ไฟล์ไม่มีเครื่องหมายถูกต่อท้าย (พี่ปอนด์ 04/12/2026)", page.evaluate("() => [...document.querySelectorAll('.drop .t')].map(e => getComputedStyle(e, '::after').content)"), ["none", "none"])
+    ck("การ์ด 2 แถว งานวันนี้ กับ ประวัติ", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "ประวัติ"])
+    ck("ตัวเลขสรุป: 12 แถว งานเก่า 8 (6 มีคน + 2 ว่าง) ทำแล้ว 1 (Remark มีแค่ A002) ใหม่ 4 ยังไม่ทำ 11 History 3 (ประวัติเหลือการ์ดเดียว พี่สั่ง 04/12/2026)", chips(page), ["12", "4", "8", "1", "11", "3"])
+    ck("การ์ดไม่มีบรรทัดเล็กใต้ตัวเลข (พี่สั่งแยกเป็นการ์ด)", page.locator("#chips .chip .s").count(), 0)
+    ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือน (พี่ปอนด์ 04/12/2026)", (page.locator("details").count(), page.locator("#notes p").count()), (0, 0))
+    names = page.locator("#people label").all_inner_texts()
+    ck("รายชื่อจาก Assign เรียงตามจำนวน", [re.split(r"\d", n)[0].strip() for n in names], ["กิ๊ก", "ปีม", "น้อง"])
+    ck("ค่าเริ่มต้นติ๊กทุกคน (พี่ปอนด์ 04/12/2026)", sorted(page.locator("#people input:checked").evaluate_all("els => els.map(e => e.value)")), sorted(["กิ๊ก", "ปีม", "น้อง"]))
+    ck("บรรทัดแบ่งงานพูดถึงงานใหม่ 4 อย่างเดียว งานเก่าที่ Assign ว่างเติมในไฟล์เงียบ ๆ (พี่ปอนด์ 04/12/2026)", page.inner_text("#share em"), "งานใหม่ 4 งาน แบ่งเป็น")
+    ck("ตัวเลขในบรรทัดแบ่งงานรวมได้ 4 เท่างานใหม่", sum(int(x) for x in re.findall(r"(\d+) งาน", page.inner_text("#share"))[1:]), 4)
+    ck("ตารางโชว์เฉพาะงานใหม่ 4 (งานเก่าที่ Assign ว่างไม่โชว์ พี่สั่ง 04/12/2026)", page.locator("#tbl tbody tr").count(), 4)
+    ck("ข้างชื่อรวมงานเดิมกับงานที่แบ่ง กิ๊ก 2+2 ปีม 3+2 น้อง 1+2 รวม 12", page.locator("#people .c").all_inner_texts(), ["4 งาน", "5 งาน", "3 งาน"])
+
+    print("\n━━ ③ เอาน้องออก เหลือ 2 คน แบ่งเท่ากัน ━━")
+    page.uncheck("#people input[value='น้อง']")
+
+    ck("เอาน้องออก บรรทัดแบ่งงานไม่มีน้อง", "น้อง" in page.inner_text("#share"), False)
+    ck("ไม่มีปุ่มสุ่มใหม่ (พี่ปอนด์สั่งเอาออก 03/12/2026)", page.locator("#share button").count(), 0)
+    ck("ข้างชื่อรวมงานที่เพิ่งแบ่งแล้ว กิ๊ก 2+3 ปีม 3+3 น้อง 1 รวม 12 เท่าแถวใน taskList", page.locator("#people .c").all_inner_texts(), ["5 งาน", "6 งาน", "1 งาน"])
+
+    print("\n━━ ④ แก้ชื่อรายแถว: งานใหม่ N003 ให้ น้อง ━━")
+    rows_txt = page.locator("#tbl tbody tr").all_inner_texts()
+    n3 = next(i for i, t in enumerate(rows_txt) if code("N", 3) in t)
+    before = [page.locator("#tbl tbody tr").nth(i).locator("select").input_value() for i in range(page.locator("#tbl tbody tr").count())]
+    ck("ก่อนเลือก น้องไม่ได้ติ๊ก", page.is_checked("#people input[value='น้อง']"), False)
+    page.locator("#tbl tbody tr").nth(n3).locator("select").select_option("น้อง")
+    ck("เลือกน้องในตารางเอง น้องถูกติ๊กให้ตาม (พี่ปอนด์ 04/12/2026)", page.is_checked("#people input[value='น้อง']"), True)
+    after = [page.locator("#tbl tbody tr").nth(i).locator("select").input_value() for i in range(page.locator("#tbl tbody tr").count())]
+    ck("แถวอื่นไม่ถูกสุ่มใหม่ เปลี่ยนแค่แถวที่เลือก", [b for i, b in enumerate(before) if i != n3], [x for i, x in enumerate(after) if i != n3])
+    ck("ชื่อน้องขึ้นในสรุป 1 งาน", "น้อง 1 งาน" in page.inner_text("#share"), True)
+    ck("ข้างชื่อน้องเพิ่มเป็น 2 งาน", page.locator("#people .c[data-n='น้อง']").inner_text(), "2 งาน")
+    pick = {}
+    for i, t in enumerate(page.locator("#tbl tbody tr").all_inner_texts()):
+        c = next(x for x in t.split() if x.startswith("ZZX"))
+        pick[c] = page.locator("#tbl tbody tr").nth(i).locator("select").input_value()
+    ck("ปุ่มโหลดชื่อไฟล์วันนี้", page.inner_text("#dl"), "ดาวน์โหลด " + OUTNAME)
+    ck("ไม่มีคำอธิบายใต้ปุ่มโหลด (พี่ปอนด์ 04/12/2026)", page.locator("#s4 p").count(), 0)
+    page.screenshot(path=str(SHOTS / "cpa_round1.png"), full_page=True)
+
+    name, out = download(page)
+    ck("ชื่อไฟล์ที่โหลด", name, OUTNAME)
+    wb = openpyxl.load_workbook(out)
+    ck("ชีต", wb.sheetnames, ["Draft", "Summary", "History"])
+    sm = [[c.value for c in r] for r in wb["Summary"].iter_rows()]
+    D2 = datetime.datetime(2026, 12, 2)
+    # Remark ว่าง: ปีม A001 A003 A006 , กิ๊ก A004 , น้อง A005 + N003 (แก้ชื่อเอง) , B001 B002 L001 N001 N002 ตามที่ตารางบนจอแบ่ง ; Submit Date to Draft ทุกแถว 02/12/2026
+    cnt = {"ปีม": 3, "กิ๊ก": 1, "น้อง": 1}
+    _, drows = rows_of(wb["Draft"])
+    hidden = {str(r[0]).strip().upper(): r[-5] for r in drows if str(r[0]).strip().upper() in (code("B", 1), code("B", 2))}
+    ck("งานเก่าที่ Assign ว่าง (B001 B002) ไม่โชว์ในตาราง แต่ในไฟล์มีชื่อแล้ว", (sorted(hidden), all(hidden.values()), any(k in pick for k in hidden)), (sorted([code("B", 1), code("B", 2)]), True, False))
+    for v in list(pick.values()) + list(hidden.values()):
+        cnt[v] += 1
+    order = {"กิ๊ก": 0, "น้อง": 1, "ปีม": 2}
+    want = [["Assign / Submit Date to Draft", "ยังไม่ทำ (Remark CPA ว่าง)"]]
+    for nm in sorted(cnt, key=lambda n: (-cnt[n], order[n])):
+        want += [[nm, cnt[nm]], [D2, cnt[nm]]]
+    want += [["รวม", 11]]
+    ck("ชีต Summary นับงานที่ Remark ว่าง แยกคนแยกวันส่ง Draft", sm, want)
+    ws_sm = wb["Summary"]
+    ck("แถวชื่อคนและแถวรวมตัวหนา แถววันที่ไม่หนา", [bool(ws_sm.cell(row=r, column=1).font.b) for r in range(2, len(want) + 1)], [isinstance(r[0], str) for r in want[1:]])
+    ck("Summary แถวชื่อคนตัวหนาขนาดเท่าแถววันที่", (ws_sm.cell(row=2, column=1).font.sz, ws_sm.cell(row=3, column=1).font.sz), (12, 12))
+    ck("วันที่ใน Summary รูปแบบ dd/mm/yyyy", ws_sm.cell(row=3, column=1).number_format, "dd/mm/yyyy")
+    head, rows = rows_of(wb["Draft"])
+    ck("หัวชีต Draft = taskList 18 + 5", head[-5:] + [len(head)], ["Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA", 23])
+    by = {str(r[0]).strip().upper(): r for r in rows}
+    ck("Draft 12 แถว", len(rows), 12)
+    ck("A002 ค่าเดิม", by[code("A", 2)][-5:-2], ["กิ๊ก", "Done 02/12/26", datetime.datetime(2026, 12, 1)])
+    ck("A003 คีย์ตัวเล็กเว้นวรรคยังได้ ปีม", by[code("A", 3).upper()][-5], "ปีม")
+    ck("A004 คีย์ซ้ำได้ กิ๊ก", by[code("A", 4)][-5], "กิ๊ก")
+    news = [by[code(p, n)] for p, n in [("L", 1), ("N", 1), ("N", 2), ("N", 3)]]
+    ck("งานใหม่ในไฟล์ตรงกับตารางบนจอ (มีน้อง 1 จากที่แก้เอง)", {code(p, n): by[code(p, n)][-5] for p, n in [("L", 1), ("N", 1), ("N", 2), ("N", 3)]}, pick)
+    ck("งานใหม่ Date Assign วันนี้", {r[-3] for r in news}, {datetime.datetime(TODAY.year, TODAY.month, TODAY.day)})
+    ck("B001 งานเก่าที่ Assign ว่าง ได้ชื่อพร้อม Date Assign วันนี้", (by[code("B", 1)][-5] is not None, by[code("B", 1)][-3]), (True, datetime.datetime(TODAY.year, TODAY.month, TODAY.day)))
+    ck("B002 ได้ชื่อด้วย", by[code("B", 2)][-5] is not None, True)
+    sd = wb["Draft"].cell(row=2, column=4)
+    ck("Start Date จาก CSV เป็นวันที่จริงไม่มีเวลา รูปแบบ dd/mm/yyyy", (sd.value, sd.number_format), (datetime.datetime(2026, 3, 1), "dd/mm/yyyy"))
+    h1 = wb["Draft"].cell(row=1, column=1)
+    ck("หัวตารางตัวหนาพื้นฟ้าอ่อน ตัวหนังสือน้ำเงินเข้ม ไม่ใช้เขียว (พี่ปอนด์ 04/12/2026)", (h1.font.b, h1.fill.fgColor.rgb, h1.font.color.rgb), (True, "FFDCE9F8", "FF0F4A94"))
+    ck("ฟอนต์หัวกับเนื้อขนาดเท่ากัน (Summary เคยหนาเล็กกว่า)", (h1.font.sz, wb["Draft"].cell(row=2, column=1).font.sz), (12, 12))
+    ck("มีตัวกรองครอบทั้งตาราง", wb["Draft"].auto_filter.ref, "A1:W13")
+    hh, hr = rows_of(wb["History"])
+    ck("History = D001..D003", sorted(r[0] for r in hr), [code("D", n) for n in (1, 2, 3)])
+    ck("History คงคอลัมน์เดิม 24 + Moved Out Date + Moved Out Round", (len(hh), hh[-2], hh[-1]), (26, "Moved Out Date", "Moved Out Round"))
+    ck("ออกจาก Draft ครั้งแรก รอบ 1 ทุกแถว", [r[-1] for r in hr], [1, 1, 1])
+    ck("History ค่า Assign Remark เดิม + วันที่ย้ายวันนี้", {(r[hh.index("Assign")], r[hh.index("Remark CPA")], r[-2]) for r in hr},
+       {("กิ๊ก", "done 01/12/26", datetime.datetime(TODAY.year, TODAY.month, TODAY.day))})
+    ck("หัวชีต History ก็ฟ้าอ่อนแบบเดียวกัน", wb["History"].cell(row=1, column=1).fill.fgColor.rgb, "FFDCE9F8")
+
+    print("\n━━ ⑤ รอบสอง: ใช้ไฟล์ผลรอบแรกเป็นไฟล์เดิม ━━")
+    put(page, "#dropDraft", out)
+    page.wait_for_function("() => document.querySelector('#chips .chip .n') && document.querySelectorAll('#chips .chip .n')[1].textContent.trim() === '0'", timeout=10000)
+    ck("รอบสอง แถว งานเก่า ใหม่ ยังไม่ทำ History Reject", chips(page), ["12", "0", "12", "1", "11", "3"])
+    name2, out2 = download(page)
+    wb2 = openpyxl.load_workbook(out2)
+    h2, r2 = rows_of(wb2["Draft"])
+    by2 = {str(r[0]).strip().upper(): r for r in r2}
+    ck("ชื่อคนรอบแรกติดมาครบ", [by2[k][-5] for k in sorted(by)], [by[k][-5] for k in sorted(by)])
+    ck("History รอบสองยัง 3 แถว", wb2["History"].max_row - 1, 3)
+
+    print("\n━━ ⑥ เพิ่มคนใหม่ได้ เอาออกได้ เว็บจำไว้รอบหน้า ━━")
+    page.fill("#newName", "ฟ้า")
+    page.press("#newName", "Enter")
+    ck("ชื่อใหม่ขึ้นและติ๊กให้แล้ว", page.is_checked("#people input[value='ฟ้า']"), True)
+    page.reload()
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+    put(page, "#dropTask", TASK)
+    put(page, "#dropDraft", DRAFT)
+    page.wait_for_selector("#s3:not([hidden])", timeout=10000)
+    ck("เปิดหน้าใหม่ ยังจำชื่อที่เพิ่ม และกลับไปติ๊กทุกคนตามค่าเริ่มต้น", sorted(page.locator("#people input:checked").evaluate_all("els => els.map(e => e.value)")), sorted(["ปีม", "กิ๊ก", "น้อง", "ฟ้า"]))
+    tot = {n: int(page.locator(f"#people .c[data-n='{n}']").inner_text().split()[0]) for n in ("กิ๊ก", "ปีม", "น้อง", "ฟ้า")}
+    ck("6 งานที่ต้องแบ่ง 4 คน ฟ้าได้ 1 หรือ 2 งาน รวมทุกคนยัง 12", (tot["ฟ้า"] in (1, 2), sum(tot.values())), (True, 12))
+    page.click("#people button[aria-label='เอาชื่อ ฟ้า ออก']")
+    ck("เอาชื่อออกแล้วหาย", page.locator("#people input[value='ฟ้า']").count(), 0)
+    ck("ชื่อที่มาจากไฟล์ไม่มีปุ่มเอาออก", page.locator("#people button").count(), 0)
+
+    print("\n━━ ⑦ taskList เป็น .xlsx ก็ได้ผลเดียวกัน ━━")
+    put(page, "#dropTask", TASKX)
+    put(page, "#dropDraft", DRAFT)
+    page.wait_for_function("() => document.querySelectorAll('#chips .chip .n').length === 6", timeout=10000)
+    ck("ตัวเลขสรุปเท่ากับ csv", chips(page), ["12", "4", "8", "1", "11", "3"])
+    _, outx = download(page)
+    wx = openpyxl.load_workbook(outx)["Draft"]
+    ck("Start Date จาก xlsx ยังเป็นวันที่ไม่มีเวลา", wx.cell(row=2, column=4).value, datetime.datetime(2026, 3, 1))
+
+    print("\n━━ ⑦ค template draftContract และ dropdown Status CPA (พี่ปอนด์ 04/12/2026) ━━")
+    def dv_of(ws):
+        return {str(v.sqref).split(":")[0][0]: (v.type, v.formula1) for v in ws.data_validations.dataValidation}
+    ck("มีปุ่มโหลด template", page.locator("#tpl").count(), 1)
+    ck("ป้ายปุ่ม Template ตัว T ใหญ่ (พี่ปอนด์ 04/12/2026)", page.inner_text("#tpl"), "ดาวน์โหลด Template draftContract")
+    with page.expect_download(timeout=20000) as d:
+        page.click("#tpl", timeout=5000) if page.locator("#tpl").count() else page.click("#dl")
+    ck("ชื่อไฟล์ template", d.value.suggested_filename, "draftContract Template.xlsx")
+    tp = TMP / d.value.suggested_filename
+    d.value.save_as(tp)
+    tw = openpyxl.load_workbook(tp)
+    ck("template มีชีต Draft History กติกา", tw.sheetnames, ["Draft", "History", "กติกา"])
+    ck("หัวชีต Draft ของ template", [c.value for c in tw["Draft"][1]], ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"])
+    ck("template Status CPA เป็น dropdown Done Reject Remark , Submit Date CPA ต้องเป็นวันที่", dv_of(tw["Draft"]), {"E": ("list", '"Done,Reject,Remark"'), "F": ("date", "1")})
+    import zipfile as _zf
+    _x = _zf.ZipFile(tp).read("xl/worksheets/sheet1.xml").decode()
+    ck("ลำดับ XML ที่ Excel บังคับ: dataValidations มาก่อน ignoredErrors (Excel จริงเปิดไม่ได้เมื่อสลับ จับได้ 04/12/2026)", _x.find("<dataValidations") < _x.find("<ignoredErrors") if "<ignoredErrors" in _x else True, True)
+    ck("หัวชีต History ของ template ต่อท้าย Moved Out", [c.value for c in tw["History"][1]][-2:], ["Moved Out Date", "Moved Out Round"])
+    ck("ชีตกติกาบอกว่าบังคับกรอกแค่ Contract Code", [r[0].value for r in tw["กติกา"].iter_rows(min_row=2) if r[2].value == "ต้องมี"], ["Contract Code"])
+    _, outv = download(page)
+    dw = openpyxl.load_workbook(outv)["Draft"]
+    hdr = [c.value for c in dw[1]]
+    L = openpyxl.utils.get_column_letter
+    ck("ไฟล์ผลประจำวัน ชีต Draft มี dropdown Status CPA กับวันที่ Submit Date CPA ด้วย", dv_of(dw), {L(hdr.index("Status CPA") + 1): ("list", '"Done,Reject,Remark"'), L(hdr.index("Submit Date CPA") + 1): ("date", "1")})
+
+    print("\n━━ ⑦ข ไฟล์ผิดรูปแบบ ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━")
+    import csv as _csv
+    with open(TASK, encoding="utf-8-sig", newline="") as fh:
+        src = list(_csv.reader(fh))
+    hd, body = src[0], [r[:] for r in src[1:]]
+    ci, si = hd.index("Contract Code"), hd.index("Submit Date to Draft")
+    body[1][ci] = ""             # แถว Excel 3 รหัสว่าง
+    body[3][ci] = body[0][ci]    # แถว 5 รหัสซ้ำกับแถว 2
+    body[5][si] = "Backlog"      # แถว 7 วันที่ไม่ใช่วันที่
+    badtask = _REAL / "taskList_bad.csv"
+    with open(badtask, "w", encoding="utf-8-sig", newline="") as fh:
+        _csv.writer(fh).writerows([hd] + body)
+    page.reload()
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+    put(page, "#dropDraft", DRAFT)
+    put(page, "#dropTask", badtask)
+    err = page.inner_text("#err")
+    ck("ช่อง taskList เป็นสีแดง ไม่โชว์ผล", (page.get_attribute("#dropTask", "class").split().count("bad"), page.is_visible("#s2")), (1, False))
+    ck("บอกว่าตีกลับ 3 แถว", "3 แถว" in err and "ตีกลับ" in err, True)
+    ck("บอกแถวที่ผิดตามเลขแถว Excel", ["Row 3:" in err, "Row 5:" in err, "Row 7:" in err], [True, True, True])
+    ck("กล่องตีกลับไม่มีคำว่า null หลุดมา", "null" in err, False)
+    ck("ปุ่มใช้คำว่าไฟล์ Error ตามที่พี่ปอนด์เรียก (04/12/2026)", page.inner_text("#errDl"), "ดาวน์โหลดไฟล์ Error")
+    with page.expect_download(timeout=20000) as d:
+        page.click("#errDl")
+    ck("ชื่อไฟล์บอกจุดผิด", d.value.suggested_filename, "taskList_bad_errors.xlsx")
+    eo = TMP / d.value.suggested_filename
+    d.value.save_as(eo)
+    ew = openpyxl.load_workbook(eo)
+    ck("ไฟล์บอกจุดผิดมีชีตข้อมูลกับชีตกติกา", ew.sheetnames, ["taskList_bad", "กติกา"])
+    es = ew["taskList_bad"]
+    ck("หัวเดิมครบ ต่อด้วย ERROR ท้ายสุด", [c.value for c in es[1]], hd + ["ERROR"])
+    ck("แถวเท่าไฟล์เดิม", es.max_row, len(body) + 1)
+    errcol = [es.cell(row=r, column=len(hd) + 1).value for r in range(2, es.max_row + 1)]
+    ck("ERROR อยู่ตรงแถวเดิม แถวที่ถูกว่าง", [(i + 2, v) for i, v in enumerate(errcol) if v], [
+        (3, "Row 3: Contract Code ว่าง ต้องมีค่า"), (5, "Row 5: Contract Code ซ้ำกับแถว 2"),
+        (7, "Row 7: Submit Date to Draft ต้องเป็นวันที่ เช่น 2026-12-02 หรือเว้นว่าง")])
+    ck("ค่าในแถวที่ถูกยังเหมือนเดิม", es.cell(row=2, column=ci + 1).value, body[0][ci])
+    rs = [[c.value for c in r] for r in ew["กติกา"].iter_rows()]
+    ck("ชีตกติกาบอกคอลัมน์บังคับ", [r[:3] for r in rs], [["คอลัมน์", "ต้องมีคอลัมน์", "ต้องมีค่า"], ["Contract Code", "ต้องมี", "ต้องมี"], ["Submit Date to Draft", "ไม่บังคับ", "เว้นว่างได้"]])
+    put(page, "#dropTask", TASK)
+    ck("ใส่ไฟล์ที่ถูกแทน กล่องตีกลับหาย ผลขึ้น", (page.is_visible("#err"), page.is_visible("#s2")), (False, True))
+    put(page, "#dropDraft", TASK)
+    ck("ช่อง draftContract ใส่ไฟล์ที่ขาดคอลัมน์ ตีกลับบอกชื่อคอลัมน์", ["Assign" in page.inner_text("#err"), "Date Assign" in page.inner_text("#err"), page.is_visible("#s2")], [True, True, False])
+    put(page, "#dropDraft", DRAFT)
+
+    print("\n━━ ⑧ มือถือ 375 px ไม่ล้นแนวนอน ━━")
+    page.set_viewport_size({"width": 375, "height": 800})
+    ck("ไม่มีแถบเลื่อนแนวนอนทั้งหน้า", page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), True)
+    page.screenshot(path=str(SHOTS / "cpa_mobile.png"), full_page=True)
+
+    ck("ไม่มี error ในคอนโซล", errs, [])
+    br.close()
+
+print(f"\n{'✅' if not failed else '❌'} ผ่าน {passed} ตก {len(failed)}  (ภาพ {SHOTS})")
+sys.exit(1 if failed else 0)

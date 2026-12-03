@@ -1,0 +1,308 @@
+// ─────────────────────────────────────────────────────────────
+// สมองของหน้า CPA Draft Contract (cpa/) ไม่มีหน้าจอ ไม่แตะ XLSX node ทดสอบตรงได้ (tests/cpakit.test.mjs)
+//
+// ‼️ ที่มา 03/12/2026 พี่ปอนด์ขอหน้าเฉพาะงานให้ทีม CPA เพราะเครื่องมือ excel-lookup ตัวเต็มตัวเลือกเยอะจนใช้ยาก
+//   งานจริง: โหลด taskList.csv จาก SMT (เฉพาะงานที่อยู่ขั้น Draft Contract วันนี้) ชน Contract Code กับไฟล์ Draft Contract
+//   ล่าสุดของทีม ดึง Assign , Remark CPA , Date Assign มาเติม งานที่ไม่เจอคืองานใหม่ ให้แบ่งชื่อคนเฉลี่ยแบบสุ่ม
+//   ไฟล์ผลมีชีต Draft (taskList + 3 คอลัมน์) กับชีต History (แถวที่เคยอยู่ใน Draft แต่วันนี้หลุดไปขั้นอื่นแล้ว)
+//   รอบถัดไปใช้ไฟล์ผลของรอบนี้เป็นไฟล์ Draft Contract ต่อ งานที่วนกลับมาหาเจอใน History ได้ชื่อคนเดิม
+// ─────────────────────────────────────────────────────────────
+import { normKey, isBlank } from "../src/lookupkit.js";
+
+export const COL = { key: "Contract Code", assign: "Assign", remark: "Remark CPA", dateAssign: "Date Assign", moved: "Moved Out Date", round: "Moved Out Round", status: "Status CPA", submit: "Submit Date CPA" };
+// คอลัมน์ที่ดึงจาก draftContract มาต่อท้าย taskList (Status CPA กับ Submit Date CPA เพิ่ม 04/12/2026 ไฟล์จริงมีค่าแล้ว ไม่ดึงมาจะหายรอบถัดไป)
+export const CARRY = [COL.assign, COL.remark, COL.dateAssign, COL.status, COL.submit];
+// ตัวเลือก Status CPA กำหนดตายตัว (พี่ปอนด์ 04/12/2026) เพิ่มตัวเลือกแก้ที่นี่ที่เดียว ใช้ทั้ง template และไฟล์ผลประจำวัน
+export const STATUS_CPA = ["Done", "Reject", "Remark"];
+export const DRAFT_SHEET = "Draft";
+export const HISTORY_SHEET = "History";
+// ชีตชื่อเหล่านี้ถือเป็นประวัติ (LOG คือชื่อที่พี่ใช้เรียกตอนคุยงาน เผื่อทีมตั้งเองในไฟล์เก่า)
+const HISTORY_NAMES = ["history", "log", "ประวัติ"];
+
+const head = (h) => String(h ?? "").replace(/[ ​-‍﻿]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+export const findCol = (header, name) => header.findIndex((h) => head(h) === head(name));
+const isHistory = (s) => HISTORY_NAMES.includes(head(s.name));
+const text = (v) => (isBlank(v) ? null : v);
+
+/** sheets = [{ name, header, rows }] คืน { draft, history } ; draft = ชีตชื่อ Draft หรือชีตแรกที่ไม่ใช่ประวัติ */
+export function pickSources(sheets) {
+  const list = sheets.filter((s) => s && s.header && s.header.length);
+  const draft = list.find((s) => head(s.name) === "draft") || list.find((s) => !isHistory(s)) || null;
+  const history = list.find((s) => s !== draft && isHistory(s)) || null;
+  return { draft, history };
+}
+
+function needCol(t, name, label) {
+  const i = findCol(t.header, name);
+  if (i < 0) throw new Error(`ไม่พบคอลัมน์ "${name}" ในไฟล์ ${label} ตรวจว่าแถวแรกเป็นหัวคอลัมน์`);
+  return i;
+}
+
+/* แถวต้นทางที่ใช้เมื่อคีย์ซ้ำ: ชีต Draft มาก่อน History ; ในชีตเดียวกันแถวที่มี Assign มาก่อน ; เท่ากันเอาแถวล่างสุด (ใหม่สุด)
+   ไฟล์จริง 03/12/2026 คีย์ซ้ำ 93 รหัส มี 1 รหัสที่ Assign สองแถวไม่เหมือนกัน */
+function better(a, b) {
+  if (!b) return true;
+  if (a.rank !== b.rank) return a.rank < b.rank;
+  if (a.has !== b.has) return a.has;
+  return a.i > b.i;
+}
+
+/**
+ * task = { header, rows } จาก taskList ; draft , history = { name, header, rows } (history อาจเป็น null)
+ * คืนแผนก่อนแบ่งงาน: draftHeader draftRows status toAssign historyHeader historyRows stats names
+ */
+// assignBlank = แบ่งงานเดิมที่เจอแต่ Assign ว่างด้วย ค่าเริ่มต้นปิด: ประวัติว่างก็คงว่าง ให้คนเลือกชื่อเองรายแถวในเว็บ (พี่เคาะ 03/12/2026)
+export function plan({ task, draft, history = null, today, assignBlank = false }) {
+  const tk = needCol(task, COL.key, "taskList");
+  const srcs = [draft, history].filter(Boolean).map((s, rank) => ({
+    s, rank,
+    key: needCol(s, COL.key, s === draft ? "Draft Contract (ชีต " + s.name + ")" : "Draft Contract (ชีต " + s.name + ")"),
+    a: findCol(s.header, COL.assign), carry: CARRY.map((c) => findCol(s.header, c)),
+  }));
+
+  const taskKeys = new Set();
+  let blankTaskKeys = 0;
+  for (const row of task.rows) {
+    const k = normKey(row[tk]);
+    if (k == null) blankTaskKeys++; else taskKeys.add(k);
+  }
+
+  const best = new Map();
+  const seen = new Map();
+  let skippedBlankDraft = 0;
+  const nameCount = new Map();
+  for (const src of srcs) {
+    src.s.rows.forEach((row, i) => {
+      const k = normKey(row[src.key]);
+      const a = src.a >= 0 ? text(row[src.a]) : null;
+      if (a != null) { const n = String(a).trim(); nameCount.set(n, (nameCount.get(n) || 0) + 1); }
+      if (k == null) { if (src.rank === 0 && row.some((v) => !isBlank(v))) skippedBlankDraft++; return; }
+      if (src.rank === 0) seen.set(k, (seen.get(k) || 0) + 1);
+      const cand = { src, row, i, rank: src.rank, has: a != null };
+      if (better(cand, best.get(k))) best.set(k, cand);
+    });
+  }
+  const dupKeys = [...seen.values()].filter((n) => n > 1).length;
+
+  const draftHeader = [...task.header, ...CARRY];
+  const base = task.header.length;
+  const ix = { assign: base, remark: base + 1, dateAssign: base + 2 };
+  const status = [];
+  const toAssign = [];
+  let returned = 0; // รหัสที่เคยออกไปอยู่ History แล้ววันนี้กลับมาอยู่ใน taskList = ถูก Reject กลับมา
+  const draftRows = task.rows.map((row, i) => {
+    const out = [...row];
+    while (out.length < task.header.length) out.push(null);
+    const k = normKey(row[tk]);
+    const hit = k == null ? null : best.get(k);
+    if (!hit) {
+      status.push("new"); toAssign.push(i);
+      return [...out, ...CARRY.map(() => null)];
+    }
+    const g = (c) => (c >= 0 ? text(hit.row[c]) : null);
+    const a = g(hit.src.a);
+    if (hit.src.rank === 1) returned++;
+    if (a == null) { status.push("noassign"); if (assignBlank) toAssign.push(i); }
+    else status.push("found");
+    return [...out, ...hit.src.carry.map(g)];
+  });
+
+  /* History เป็นบันทึกสะสม (พี่ปอนด์ถาม 03/12/2026 งานถูก Reject วนกลับมาได้หลายรอบ)
+     ① แถวของ History เดิมเก็บครบทุกแถว แม้รหัสนั้นกลับมาอยู่ใน taskList แล้วก็ไม่ลบ
+     ② แถวของ Draft เดิมที่วันนี้ไม่อยู่ใน taskList ต่อท้ายพร้อม Moved Out Date = วันนี้
+     ③ Moved Out Round = ครั้งที่เท่าไรที่รหัสนี้ออกจาก Draft นับตามลำดับใน History ; 2 ขึ้นไป = เคยถูก Reject กลับมาแล้วออกอีก */
+  const historyHeader = [];
+  const addHead = (h) => { if (findCol(historyHeader, h) < 0) historyHeader.push(h); };
+  const ordered = [...srcs].sort((x, y) => y.rank - x.rank); // History เดิมก่อน แล้ว Draft เดิม เรียงตามเวลา
+  const tail = (h) => findCol([COL.moved, COL.round], h) >= 0; // สองคอลัมน์นี้ต่อท้ายสุดเสมอ คอลัมน์ใหม่ของรอบหลังแทรกก่อนหน้า
+  for (const src of ordered) src.s.header.filter((h) => !tail(h)).forEach(addHead);
+  addHead(COL.moved);
+  addHead(COL.round);
+  const movedCol = findCol(historyHeader, COL.moved), roundCol = findCol(historyHeader, COL.round), hKey = findCol(historyHeader, COL.key);
+  const historyRows = [];
+  let moved = 0, keptHistory = 0;
+  for (const src of ordered) {
+    const map = src.s.header.map((h) => findCol(historyHeader, h));
+    for (const row of src.s.rows) {
+      const k = normKey(row[src.key]);
+      if (k == null) continue;
+      if (src.rank === 0 && taskKeys.has(k)) continue;
+      const out = new Array(historyHeader.length).fill(null);
+      map.forEach((j, c) => { if (j >= 0) out[j] = row[c] ?? null; });
+      if (src.rank === 0) { out[movedCol] = today; moved++; } else keptHistory++;
+      historyRows.push(out);
+    }
+  }
+  const outCount = new Map();
+  for (const r of historyRows) { const k = normKey(r[hKey]); const n = (outCount.get(k) || 0) + 1; outCount.set(k, n); r[roundCol] = n; }
+
+  const names = [...nameCount].map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th"));
+  const count = (s) => status.filter((x) => x === s).length;
+  return {
+    draftHeader, draftRows, status, toAssign, historyHeader, historyRows, names, today, ix,
+    stats: { task: task.rows.length, found: count("found"), noassign: count("noassign"), new: count("new"),
+      moved, keptHistory, returned, dupKeys, blankTaskKeys, skippedBlankDraft },
+  };
+}
+
+/** สุ่มแบบกำหนด seed ได้ (mulberry32) กดสุ่มใหม่ = seed ใหม่ ; seed เดิมได้ผลเดิม */
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function shuffle(arr, rand) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+/** แบ่งแถว toAssign ให้คนเฉลี่ยห่างกันไม่เกิน 1 สุ่มทั้งลำดับแถวและลำดับคน คืน { rows, perPerson, byRow } ไม่แก้ plan เดิม */
+export function assign(p, people, seed) {
+  const names = [];
+  for (const n of people || []) { const t = String(n ?? "").trim(); if (t && !names.includes(t)) names.push(t); }
+  const rows = p.draftRows.map((r) => [...r]);
+  const perPerson = {};
+  const byRow = {};
+  if (!names.length || !p.toAssign.length) return { rows, perPerson, byRow };
+  const rand = rng(seed);
+  const who = shuffle(names, rand);
+  // วนชื่อต่อเนื่องจากงานใหม่ไปงานเก่า: แต่ละกลุ่มได้คนละเท่า ๆ กัน และรวมกันก็ห่างไม่เกิน 1 (พี่ปอนด์ 04/12/2026 งานเก่ามี 5 คน 5 ก็คนละ 1)
+  const order = [...shuffle(p.toAssign.filter((i) => p.status[i] === "new"), rand), ...shuffle(p.toAssign.filter((i) => p.status[i] !== "new"), rand)];
+  const { ix } = p;
+  order.forEach((ri, n) => {
+    const name = who[n % who.length];
+    rows[ri][ix.assign] = name;
+    rows[ri][ix.dateAssign] = p.today; // Remark CPA ไม่แตะ งานเก่าที่มี Remark อยู่แล้วต้องไม่หาย (งานใหม่ว่างอยู่แล้ว)
+    perPerson[name] = (perPerson[name] || 0) + 1;
+    byRow[ri] = name;
+  });
+  return { rows, perPerson, byRow };
+}
+
+/** แก้ชื่อคนรายแถวจากหน้าเว็บ overrides = { ลำดับแถว: ชื่อ หรือ "" } ชื่อ = ได้ Assign และ Date Assign วันนี้ ล้าง Remark ;
+ *  "" = ว่างทั้ง Assign และ Date Assign ; คืนผลใหม่ ไม่แก้ผลเดิม */
+export function override(p, res, overrides) {
+  const rows = res.rows.map((r) => [...r]);
+  const { ix } = p;
+  for (const [k, v] of Object.entries(overrides || {})) {
+    const ri = Number(k);
+    if (!rows[ri]) continue;
+    const name = String(v ?? "").trim();
+    if (rows[ri][ix.assign] === (name || null)) continue;
+    rows[ri][ix.assign] = name || null;
+    rows[ri][ix.remark] = null;
+    rows[ri][ix.dateAssign] = name ? p.today : null;
+  }
+  const perPerson = {};
+  const touched = new Set([...p.toAssign, ...Object.keys(overrides || {}).map(Number)]);
+  for (const ri of touched) { const n = rows[ri] && rows[ri][ix.assign]; if (n) perPerson[n] = (perPerson[n] || 0) + 1; }
+  return { rows, perPerson };
+}
+
+/* ชีต Summary (พี่ปอนด์ขอ 03/12/2026 วาดในกระดาษ): งานที่ Remark CPA ยังว่าง = ยังไม่ทำ แยกตามคนรับ แล้วแยกตาม Submit Date to Draft
+   เป็นค่าคงที่ ไม่ใช่ PivotTable ของ Excel ; ตารางรายคนว่าทำเสร็จวันไหน รอทีมแยก Remark CPA เป็น 2 คอลัมน์ก่อน (พี่บอกยังไม่ต้องทำ) */
+export const SUMMARY_DATE = "Submit Date to Draft";
+const NO_DATE = "(ไม่มีวันที่)";
+const NO_ONE = "(ยังไม่มีคนรับ)";
+export function summary(p, rows) {
+  const H = p.draftHeader;
+  const dc = findCol(H, SUMMARY_DATE);
+  if (dc < 0) throw new Error(`ไม่พบคอลัมน์ "${SUMMARY_DATE}" ใน taskList จึงทำชีต Summary ไม่ได้`);
+  const ac = findCol(H, COL.assign), rc = findCol(H, COL.remark);
+  const by = new Map();
+  for (const r of rows) {
+    if (rc >= 0 && !isBlank(r[rc])) continue;
+    const who = ac >= 0 && !isBlank(r[ac]) ? String(r[ac]).trim() : NO_ONE;
+    const v = r[dc];
+    const day = v instanceof Date && !Number.isNaN(v.getTime()) ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : (isBlank(v) ? null : v);
+    const key = day instanceof Date ? "d" + day.getTime() : day == null ? "~" : "s" + String(day);
+    if (!by.has(who)) by.set(who, new Map());
+    const m = by.get(who);
+    const cur = m.get(key) || { day, n: 0 };
+    cur.n++;
+    m.set(key, cur);
+  }
+  const people = [...by].map(([who, m]) => ({ who, m, n: [...m.values()].reduce((a, x) => a + x.n, 0) }))
+    .sort((a, b) => (a.who === NO_ONE) - (b.who === NO_ONE) || b.n - a.n || a.who.localeCompare(b.who, "th"));
+  const out = [], boldRows = [];
+  let total = 0;
+  for (const p1 of people) {
+    boldRows.push(out.length);
+    out.push([p1.who, p1.n]);
+    total += p1.n;
+    const days = [...p1.m.values()].sort((a, b) => {
+      const ka = a.day instanceof Date ? 0 : a.day == null ? 2 : 1, kb = b.day instanceof Date ? 0 : b.day == null ? 2 : 1;
+      return ka - kb || (ka === 0 ? a.day - b.day : String(a.day ?? "").localeCompare(String(b.day ?? "")));
+    });
+    for (const x of days) out.push([x.day == null ? NO_DATE : x.day, x.n]);
+  }
+  boldRows.push(out.length);
+  out.push(["รวม", total]);
+  return { header: ["Assign / " + SUMMARY_DATE, "ยังไม่ทำ (Remark CPA ว่าง)"], rows: out, boldRows };
+}
+
+/* ตรวจไฟล์ก่อนชน (พี่ปอนด์ 04/12/2026 แบบ PV Desk): ผิดแม้แถวเดียว ตีกลับทั้งไฟล์ ไม่ชน ไม่ให้โหลดผล
+   ตรวจเฉพาะจุดที่ทำให้ผลผิดจริง ไฟล์จริงของทีมมีข้อความในช่องวันที่ เช่น Backlog ใน Date Assign จึงไม่บังคับช่องที่ระบบแค่ส่งต่อ
+   col = ชื่อคอลัมน์ , haveCol = ต้องมีคอลัมน์ , need = ต้องมีค่า , unique = ห้ามซ้ำ , date = เป็นวันที่หรือว่าง , note = กติกาที่เขียนในชีตกติกา */
+export const RULES = {
+  task: [
+    { col: COL.key, haveCol: true, need: true, unique: true, note: "รหัสสัญญา ใช้ชนกับ draftContract ห้ามว่าง ห้ามซ้ำ" },
+    { col: SUMMARY_DATE, date: true, note: "ใช้ทำชีต Summary ต้องเป็นวันที่หรือเว้นว่าง ไม่มีคอลัมน์นี้ไฟล์ผลจะไม่มีชีต Summary" },
+  ],
+  draft: [
+    { col: COL.key, haveCol: true, need: true, note: "รหัสสัญญา ใช้ชนกับ taskList ห้ามว่าง (บังคับกรอกช่องเดียว พี่ปอนด์ 04/12/2026)" },
+    { col: COL.assign, haveCol: true, note: "ชื่อคนรับงาน" },
+    { col: COL.remark, haveCol: true, note: "ว่าง = งานยังไม่ทำ" },
+    { col: COL.dateAssign, haveCol: true, note: "วันที่ได้รับงาน" },
+    { col: COL.status, note: `เลือกจาก dropdown: ${STATUS_CPA.join(", ")}` },
+    { col: COL.submit, note: "วันที่ส่งงาน กรอกเป็นวันที่" },
+  ],
+};
+
+/** checkFile(kind, header, rows, rowNos) คืน { missing: [ชื่อคอลัมน์ที่ขาด], errors: [{row, col, value, msg}], byRow: Map(แถว Excel -> ข้อความ) }
+ *  rowNos = เลขแถวใน Excel ของแต่ละแถว (แถวว่างทั้งแถวถูกตัดไปตอนอ่าน) ไม่ส่งมา = ลำดับ + 2 */
+export function checkFile(kind, header, rows, rowNos = null) {
+  const rules = RULES[kind] || [];
+  const missing = rules.filter((r) => r.haveCol && findCol(header, r.col) < 0).map((r) => r.col);
+  const errors = [];
+  if (!missing.length) {
+    for (const r of rules) {
+      const c = findCol(header, r.col);
+      if (c < 0) continue;
+      const first = new Map();
+      rows.forEach((row, i) => {
+        const at = rowNos ? rowNos[i] : i + 2;
+        const v = row[c];
+        if (isBlank(v)) { if (r.need) errors.push({ row: at, col: r.col, value: "", msg: `${r.col} ว่าง ต้องมีค่า` }); return; }
+        if (r.unique) {
+          const k = normKey(v);
+          if (first.has(k)) errors.push({ row: at, col: r.col, value: String(v), msg: `${r.col} ซ้ำกับแถว ${first.get(k)}` });
+          else first.set(k, at);
+        }
+        if (r.date && !(v instanceof Date && !Number.isNaN(v.getTime())))
+          errors.push({ row: at, col: r.col, value: String(v), msg: `${r.col} ต้องเป็นวันที่ เช่น 2026-12-02 หรือเว้นว่าง` });
+      });
+    }
+  }
+  errors.sort((a, b) => a.row - b.row);
+  const byRow = new Map();
+  for (const e of errors) byRow.set(e.row, byRow.has(e.row) ? `${byRow.get(e.row)}, ${e.msg}` : e.msg);
+  return { missing, errors, byRow };
+}
+
+/** ชีตกติกาในไฟล์บอกจุดผิด: คอลัมน์ไหนต้องมี ต้องมีค่า กติกาคืออะไร และไฟล์นี้มีหรือไม่ */
+export function rulesSheet(kind, header) {
+  return [["คอลัมน์", "ต้องมีคอลัมน์", "ต้องมีค่า", "กติกา", "ในไฟล์นี้"],
+    ...(RULES[kind] || []).map((r) => [r.col, r.haveCol ? "ต้องมี" : "ไม่บังคับ", r.need ? "ต้องมี" : "เว้นว่างได้", r.note, findCol(header, r.col) >= 0 ? "พบ" : "ไม่พบ"])];
+}
+
+const pad2 = (n) => String(n).padStart(2, "0");
+/** ชื่อไฟล์ผล ห้ามมี / ในชื่อไฟล์ จึงใช้ขีดแทน */
+export const outName = (d) => `draftContract ${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;

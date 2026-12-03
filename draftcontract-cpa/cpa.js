@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
@@ -18,6 +18,7 @@ const el = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const fmt = (n) => Number(n).toLocaleString("th-TH");
+const size = (n) => (n < 1048576 ? `${fmt(Math.max(1, Math.round(n / 1024)))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const STORE = "cpa.people.v1";
 
 const S = { task: null, draftSheets: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, res: null, sel: null };
@@ -123,10 +124,12 @@ async function downloadErrors(r) {
   ws["!cols"] = [...widths(header, rows), { wch: 60 }];
   ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: header.length } }) };
   XLSX.utils.book_append_sheet(wb, ws, base.slice(0, 31).replace(/[\\/?*[\]:]/g, " ") || "Data");
-  const rs = XLSX.utils.aoa_to_sheet(rulesSheet(r.kind, header));
-  rs["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 12 }, { wch: 70 }, { wch: 10 }];
-  XLSX.utils.book_append_sheet(wb, rs, "กติกา");
-  const u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })));
+  const rs = XLSX.utils.aoa_to_sheet(rulesSheet(r.kind));
+  rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
+  XLSX.utils.book_append_sheet(wb, rs, "How to fill");
+  const errRows = [...r.check.byRow.keys()];
+  const u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })), {},
+    { 1: { head: [...needCols(r.kind, header), "err"], err: { col: header.length, rows: errRows } } });
   const url = URL.createObjectURL(new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = el("a", { href: url, download: `${base}_errors.xlsx` });
   document.body.append(a); a.click(); a.remove();
@@ -144,7 +147,7 @@ function setupDrop(id, onFile) {
     try {
       await onFile(file);
       box.classList.add("done");
-      box.querySelector("[data-file]").textContent = file.name;
+      box.querySelector("[data-file]").textContent = "แนบแล้ว " + size(file.size); // บอกขนาดแทนชื่อที่ซ้ำหัวช่อง (พี่ปอนด์ 04/12/2026)
       box.title = file.name;
       if (S.errFrom === id) { showErr(""); S.errFrom = null; } // ล้างข้อความเฉพาะของช่องนี้ ใส่อีกช่องถูกต้องไม่ลบคำเตือนของช่องที่ยังผิด
     } catch (e) {
@@ -348,32 +351,45 @@ function sheetOf(header, rows) {
 
 /* หัวตารางตัวหนาพื้นฟ้าอ่อน ตัวหนังสือน้ำเงินเข้ม เข้ากับหน้าเว็บ (พี่ปอนด์ไม่เอาเขียว 04/12/2026) ฟอนต์ 12 เท่าเนื้อตาราง
    SheetJS รุ่นฟรีเขียนสไตล์ไม่ได้ จึงแก้ XML หลังเขียน
-   bold = { ลำดับชีตเริ่ม 1: [เลขแถว Excel] } แถวเหล่านี้ตัวหนาไม่มีพื้น (แถวชื่อคนกับแถวรวมของชีต Summary) */
-export async function styleHeaders(u8, bold = {}) {
+   bold = { ลำดับชีตเริ่ม 1: [เลขแถว Excel] } แถวเหล่านี้ตัวหนาไม่มีพื้น (แถวชื่อคนกับแถวรวมของชีต Summary)
+   tones = { ลำดับชีต: { head: ["need" | "opt" | "err" ต่อคอลัมน์], err: { col, rows: [เลขแถว] } } } สีแบบ Template ของ PV Desk
+   (พี่ปอนด์ 04/12/2026): บังคับกรอก พื้นแดงอ่อนตัวแดง , ไม่บังคับ พื้นเทาตัวเทาเข้ม , ERROR หัวแดงและช่องของแถวที่ผิดระบายแดง */
+const colLetter = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+const FONTS = [["FF0F4A94", true], ["FF1B2333", true], ["FFA80000", true], ["FF5F5B57", true], ["FFA80000", false]];
+const FILLS = ["FFDCE9F8", "FFFDECEC", "FFF2F2F2"];
+export async function styleHeaders(u8, bold = {}, tones = {}) {
   const zip = await JSZip.loadAsync(u8);
   const sp = "xl/styles.xml";
   let st = await zip.file(sp).async("string");
-  let fontId = 0, fillId = 0, xfHead = 0;
-  st = st.replace(/<fonts count="(\d+)"([^>]*)>([\s\S]*?)<\/fonts>/, (m, c, a, inner) => { fontId = +c; return `<fonts count="${+c + 2}"${a}>${inner}<font><b/><sz val="12"/><color rgb="FF0F4A94"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FF1B2333"/><name val="Calibri"/><family val="2"/></font></fonts>`; });
-  st = st.replace(/<fills count="(\d+)"([^>]*)>([\s\S]*?)<\/fills>/, (m, c, a, inner) => { fillId = +c; return `<fills count="${+c + 1}"${a}>${inner}<fill><patternFill patternType="solid"><fgColor rgb="FFDCE9F8"/><bgColor indexed="64"/></patternFill></fill></fills>`; });
-  st = st.replace(/<cellXfs count="(\d+)"([^>]*)>([\s\S]*?)<\/cellXfs>/, (m, c, a, inner) => { xfHead = +c; return `<cellXfs count="${+c + 2}"${a}>${inner}<xf numFmtId="0" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="${fontId + 1}" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>`; });
-  if (!fontId || !fillId || !xfHead) return u8; // โครง styles.xml ไม่ตรงที่คาด ไม่แต่งดีกว่าไฟล์เสีย
-  const xfBold = xfHead + 1;
+  let f0 = 0, l0 = 0, x0 = 0;
+  const font = ([rgb, b]) => `<font>${b ? "<b/>" : ""}<sz val="12"/><color rgb="${rgb}"/><name val="Calibri"/><family val="2"/></font>`;
+  st = st.replace(/<fonts count="(\d+)"([^>]*)>([\s\S]*?)<\/fonts>/, (m, c, a, inner) => { f0 = +c; return `<fonts count="${+c + FONTS.length}"${a}>${inner}${FONTS.map(font).join("")}</fonts>`; });
+  st = st.replace(/<fills count="(\d+)"([^>]*)>([\s\S]*?)<\/fills>/, (m, c, a, inner) => { l0 = +c; return `<fills count="${+c + FILLS.length}"${a}>${inner}${FILLS.map((rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills>`; });
+  // xf ใหม่ตามลำดับ: หัวฟ้า , ตัวหนาไม่มีพื้น , หัวบังคับ , หัวไม่บังคับ , ช่อง ERROR
+  const XF = [[0, l0], [1, 0], [2, l0 + 1], [3, l0 + 2], [4, l0 + 1]];
+  st = st.replace(/<cellXfs count="(\d+)"([^>]*)>([\s\S]*?)<\/cellXfs>/, (m, c, a, inner) => { x0 = +c; return `<cellXfs count="${+c + XF.length}"${a}>${inner}${XF.map(([fo, fi]) => `<xf numFmtId="0" fontId="${f0 + fo}" fillId="${fi}" borderId="0" xfId="0" applyFont="1"${fi ? ' applyFill="1"' : ""}/>`).join("")}</cellXfs>`; });
+  if (!f0 || !l0 || !x0) return u8; // โครง styles.xml ไม่ตรงที่คาด ไม่แต่งดีกว่าไฟล์เสีย
+  const xf = { head: x0, bold: x0 + 1, need: x0 + 2, opt: x0 + 3, err: x0 + 2, cell: x0 + 4 };
   zip.file(sp, st);
-  const setRow = (x, r, xf) => x.replace(new RegExp(`<row r="${r}"([^>]*)>([\\s\\S]*?)</row>`), (m, a, inner) =>
-    `<row r="${r}"${a}>${inner.replace(new RegExp(`<c r="([A-Z]+${r})"(?: s="\\d+")?`, "g"), `<c r="$1" s="${xf}"`)}</row>`);
+  const setRow = (x, r, id) => x.replace(new RegExp(`<row r="${r}"([^>]*)>([\\s\\S]*?)</row>`), (m, a, inner) =>
+    `<row r="${r}"${a}>${inner.replace(new RegExp(`<c r="([A-Z]+${r})"(?: s="\\d+")?`, "g"), `<c r="$1" s="${id}"`)}</row>`);
+  const setCell = (x, ref, id) => x.replace(new RegExp(`<c r="${ref}"(?: s="\\d+")?`), `<c r="${ref}" s="${id}"`);
   for (const f of Object.keys(zip.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+    const no = +f.match(/sheet(\d+)\.xml$/)[1];
     let x = await zip.file(f).async("string");
-    x = setRow(x, 1, xfHead);
-    for (const r of bold[+f.match(/sheet(\d+)\.xml$/)[1]] || []) x = setRow(x, r, xfBold);
+    const t = tones[no];
+    if (t && t.head) t.head.forEach((k, c) => { x = setCell(x, `${colLetter(c)}1`, xf[k]); });
+    else x = setRow(x, 1, xf.head);
+    if (t && t.err) for (const r of t.err.rows) x = setCell(x, `${colLetter(t.err.col)}${r}`, xf.cell);
+    for (const r of bold[no] || []) x = setRow(x, r, xf.bold);
     zip.file(f, x);
   }
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
+const needCols = (kind, header) => { const need = new Set(RULES[kind].filter((r) => r.need).map((r) => r.col)); return header.map((h) => (need.has(h) ? "need" : "opt")); };
 
 /* dropdown Status CPA กับช่องวันที่ Submit Date CPA (พี่ปอนด์ 04/12/2026) SheetJS รุ่นฟรีเขียน data validation ไม่ได้ จึงแทรก XML เอง
    dv = { ลำดับชีตเริ่ม 1: [{ col: เลขคอลัมน์เริ่ม 0, type: "list" | "date" }] } ครอบถึงแถว 5000 ให้แถวที่ทีมเพิ่มเองก็มี dropdown */
-const colLetter = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 export async function addValidation(u8, dv) {
   const zip = await JSZip.loadAsync(u8);
   for (const [sheetNo, list] of Object.entries(dv)) {
@@ -404,10 +420,11 @@ async function downloadTemplate() {
   d["!cols"] = head.map((h) => ({ wch: Math.max(14, h.length + 4) }));
   XLSX.utils.book_append_sheet(wb, d, "Draft");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[...head, COL.moved, COL.round]]), "History");
-  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft", head));
-  rs["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 12 }, { wch: 70 }, { wch: 10 }];
-  XLSX.utils.book_append_sheet(wb, rs, "กติกา");
-  let u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })));
+  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft"));
+  rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
+  XLSX.utils.book_append_sheet(wb, rs, "How to fill");
+  let u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })), {},
+    { 1: { head: needCols("draft", head) }, 2: { head: needCols("draft", [...head, COL.moved, COL.round]) } });
   u8 = await addValidation(u8, { 1: dvFor(head) });
   saveBytes(u8, "draftContract Template.xlsx");
 }

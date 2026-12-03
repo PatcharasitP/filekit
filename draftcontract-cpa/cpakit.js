@@ -251,18 +251,21 @@ export function summary(p, rows) {
 /* ตรวจไฟล์ก่อนชน (พี่ปอนด์ 04/12/2026 แบบ PV Desk): ผิดแม้แถวเดียว ตีกลับทั้งไฟล์ ไม่ชน ไม่ให้โหลดผล
    ตรวจเฉพาะจุดที่ทำให้ผลผิดจริง ไฟล์จริงของทีมมีข้อความในช่องวันที่ เช่น Backlog ใน Date Assign จึงไม่บังคับช่องที่ระบบแค่ส่งต่อ
    col = ชื่อคอลัมน์ , haveCol = ต้องมีคอลัมน์ , need = ต้องมีค่า , unique = ห้ามซ้ำ , date = เป็นวันที่หรือว่าง , note = กติกาที่เขียนในชีตกติกา */
+// กติกาไฟล์ (พี่ปอนด์ 04/12/2026): บังคับกรอกแค่ Contract Code , draftContract ต้องมีคอลัมน์ Assign Remark CPA Date Assign (ค่าว่างได้)
+// type กับ ex ใช้ทำชีต How to fill แบบ Template ของ PV Desk (Column, Required, Type, Example) ข้อความในชีตเป็นอังกฤษตามแบบนั้น
+const DATE_T = "Date (dd/mm/yyyy)";
 export const RULES = {
   task: [
-    { col: COL.key, haveCol: true, need: true, unique: true, note: "รหัสสัญญา ใช้ชนกับ draftContract ห้ามว่าง ห้ามซ้ำ" },
-    { col: SUMMARY_DATE, date: true, note: "ใช้ทำชีต Summary ต้องเป็นวันที่หรือเว้นว่าง ไม่มีคอลัมน์นี้ไฟล์ผลจะไม่มีชีต Summary" },
+    { col: COL.key, haveCol: true, need: true, unique: true, type: "Text", ex: "ABC0001-2026-C001-001" },
+    { col: SUMMARY_DATE, date: true, type: DATE_T, ex: "02/12/2026" }, // ใช้ทำชีต Summary ไม่มีคอลัมน์นี้ไฟล์ผลไม่มีชีต Summary
   ],
   draft: [
-    { col: COL.key, haveCol: true, need: true, note: "รหัสสัญญา ใช้ชนกับ taskList ห้ามว่าง (บังคับกรอกช่องเดียว พี่ปอนด์ 04/12/2026)" },
-    { col: COL.assign, haveCol: true, note: "ชื่อคนรับงาน" },
-    { col: COL.remark, haveCol: true, note: "ว่าง = งานยังไม่ทำ" },
-    { col: COL.dateAssign, haveCol: true, note: "วันที่ได้รับงาน" },
-    { col: COL.status, note: `เลือกจาก dropdown: ${STATUS_CPA.join(", ")}` },
-    { col: COL.submit, note: "วันที่ส่งงาน กรอกเป็นวันที่" },
+    { col: COL.key, haveCol: true, need: true, type: "Text", ex: "ABC0001-2026-C001-001" },
+    { col: COL.assign, haveCol: true, type: "Text", ex: "Name" },
+    { col: COL.remark, haveCol: true, type: "Text", ex: null }, // ว่าง = งานยังไม่ทำ
+    { col: COL.dateAssign, haveCol: true, type: DATE_T, ex: "02/12/2026" },
+    { col: COL.status, type: `List (${STATUS_CPA.join(", ")})`, ex: STATUS_CPA[0] },
+    { col: COL.submit, type: DATE_T, ex: "03/12/2026" },
   ],
 };
 
@@ -297,10 +300,9 @@ export function checkFile(kind, header, rows, rowNos = null) {
   return { missing, errors, byRow };
 }
 
-/** ชีตกติกาในไฟล์บอกจุดผิด: คอลัมน์ไหนต้องมี ต้องมีค่า กติกาคืออะไร และไฟล์นี้มีหรือไม่ */
-export function rulesSheet(kind, header) {
-  return [["คอลัมน์", "ต้องมีคอลัมน์", "ต้องมีค่า", "กติกา", "ในไฟล์นี้"],
-    ...(RULES[kind] || []).map((r) => [r.col, r.haveCol ? "ต้องมี" : "ไม่บังคับ", r.need ? "ต้องมี" : "เว้นว่างได้", r.note, findCol(header, r.col) >= 0 ? "พบ" : "ไม่พบ"])];
+/** ชีต How to fill ของ template และไฟล์ Error แบบ PV Desk: Column , Required (Yes = ต้องกรอก) , Type , Example */
+export function rulesSheet(kind) {
+  return [["Column", "Required", "Type", "Example"], ...(RULES[kind] || []).map((r) => [r.col, r.need ? "Yes" : "No", r.type, r.ex ?? null])];
 }
 
 const pad2 = (n) => String(n).padStart(2, "0");

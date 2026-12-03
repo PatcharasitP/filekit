@@ -112,7 +112,11 @@ with sync_playwright() as pw:
     page.wait_for_selector("#s2:not([hidden])", timeout=10000)
     ck("ข้อความผิดหายไป", page.is_visible("#err"), False)
     ck("ป้ายสรุปตามคำพี่ แถวใน taskList งานเก่า งานใหม่ งานที่ยังไม่ทำ แถวใน History", page.locator("#chips .chip .l").all_inner_texts(), ["แถวใน taskList", "งานใหม่", "งานเก่า", "ทำแล้ว", "งานที่ยังไม่ทำ", "แถวใน History"])
-    ck("ใส่ไฟล์แล้วไม่มีบรรทัดชื่อไฟล์ซ้ำใต้หัวช่อง (พี่ปอนด์ 04/12/2026)", [page.is_visible("#dropTask [data-file]"), page.is_visible("#dropDraft [data-file]")], [False, False])
+    def _size(path):
+        n = os.path.getsize(path)
+        return f"{max(1, int(n / 1024 + 0.5))} KB" if n < 1048576 else f"{n / 1048576:.1f} MB"
+    ck("แนบแล้วบอกขนาดไฟล์ใต้ช่อง ไม่ซ้ำชื่อไฟล์ (พี่ปอนด์ 04/12/2026)", [page.inner_text("#dropTask [data-file]") if page.is_visible("#dropTask [data-file]") else None, page.inner_text("#dropDraft [data-file]") if page.is_visible("#dropDraft [data-file]") else None], ["แนบแล้ว " + _size(TASK), "แนบแล้ว " + _size(DRAFT)])
+    ck("ไม่มีบรรทัดท้ายหน้า (พี่ปอนด์สั่งเอาออก 04/12/2026)", page.locator("footer").count(), 0)
     ck("หัวช่องใส่ไฟล์ไม่มีเครื่องหมายถูกต่อท้าย (พี่ปอนด์ 04/12/2026)", page.evaluate("() => [...document.querySelectorAll('.drop .t')].map(e => getComputedStyle(e, '::after').content)"), ["none", "none"])
     ck("ขั้นสรุปมี 3 กลุ่ม งาน ประวัติ และงานรายคน (พี่ปอนด์ 04/12/2026)", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])
     ck("ตัวเลขสรุป: 12 แถว งานเก่า 8 (6 มีคน + 2 ว่าง) ทำแล้ว 1 (Remark มีแค่ A002) ใหม่ 4 ยังไม่ทำ 11 History 3 (ประวัติเหลือการ์ดเดียว พี่สั่ง 04/12/2026)", chips(page), ["12", "4", "8", "1", "11", "3"])
@@ -267,14 +271,18 @@ with sync_playwright() as pw:
     tp = TMP / d.value.suggested_filename
     d.value.save_as(tp)
     tw = openpyxl.load_workbook(tp)
-    ck("template มีชีต Draft History กติกา", tw.sheetnames, ["Draft", "History", "กติกา"])
+    ck("template มีชีต Draft History How to fill", tw.sheetnames, ["Draft", "History", "How to fill"])
     ck("หัวชีต Draft ของ template", [c.value for c in tw["Draft"][1]], ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"])
     ck("template Status CPA เป็น dropdown Done Reject Remark , Submit Date CPA ต้องเป็นวันที่", dv_of(tw["Draft"]), {"E": ("list", '"Done,Reject,Remark"'), "F": ("date", "1")})
     import zipfile as _zf
     _x = _zf.ZipFile(tp).read("xl/worksheets/sheet1.xml").decode()
     ck("ลำดับ XML ที่ Excel บังคับ: dataValidations มาก่อน ignoredErrors (Excel จริงเปิดไม่ได้เมื่อสลับ จับได้ 04/12/2026)", _x.find("<dataValidations") < _x.find("<ignoredErrors") if "<ignoredErrors" in _x else True, True)
+    RED, GREY = ("FFFDECEC", "FFA80000"), ("FFF2F2F2", "FF5F5B57")
+    def tone(c):
+        return (c.fill.fgColor.rgb if c.fill and c.fill.fill_type else None, c.font.color.rgb if c.font and c.font.color else None)
+    ck("template หัวแบบ PV Desk บังคับกรอกแดง ไม่บังคับเทา (พี่ปอนด์ 04/12/2026)", [tone(c) for c in tw["Draft"][1]], [RED] + [GREY] * 5)
     ck("หัวชีต History ของ template ต่อท้าย Moved Out", [c.value for c in tw["History"][1]][-2:], ["Moved Out Date", "Moved Out Round"])
-    ck("ชีตกติกาบอกว่าบังคับกรอกแค่ Contract Code", [r[0].value for r in tw["กติกา"].iter_rows(min_row=2) if r[2].value == "ต้องมี"], ["Contract Code"])
+    ck("ชีต How to fill บอกว่าบังคับกรอกแค่ Contract Code", [r[0].value for r in tw["How to fill"].iter_rows(min_row=2) if r[1].value == "Yes"], ["Contract Code"])
     _, outv = download(page)
     dw = openpyxl.load_workbook(outv)["Draft"]
     hdr = [c.value for c in dw[1]]
@@ -309,7 +317,7 @@ with sync_playwright() as pw:
     eo = TMP / d.value.suggested_filename
     d.value.save_as(eo)
     ew = openpyxl.load_workbook(eo)
-    ck("ไฟล์บอกจุดผิดมีชีตข้อมูลกับชีตกติกา", ew.sheetnames, ["taskList_bad", "กติกา"])
+    ck("ไฟล์ Error มีชีตข้อมูลกับชีต How to fill", ew.sheetnames, ["taskList_bad", "How to fill"])
     es = ew["taskList_bad"]
     ck("หัวเดิมครบ ต่อด้วย ERROR ท้ายสุด", [c.value for c in es[1]], hd + ["ERROR"])
     ck("แถวเท่าไฟล์เดิม", es.max_row, len(body) + 1)
@@ -318,8 +326,11 @@ with sync_playwright() as pw:
         (3, "Row 3: Contract Code ว่าง ต้องมีค่า"), (5, "Row 5: Contract Code ซ้ำกับแถว 2"),
         (7, "Row 7: Submit Date to Draft ต้องเป็นวันที่ เช่น 2026-12-02 หรือเว้นว่าง")])
     ck("ค่าในแถวที่ถูกยังเหมือนเดิม", es.cell(row=2, column=ci + 1).value, body[0][ci])
-    rs = [[c.value for c in r] for r in ew["กติกา"].iter_rows()]
-    ck("ชีตกติกาบอกคอลัมน์บังคับ", [r[:3] for r in rs], [["คอลัมน์", "ต้องมีคอลัมน์", "ต้องมีค่า"], ["Contract Code", "ต้องมี", "ต้องมี"], ["Submit Date to Draft", "ไม่บังคับ", "เว้นว่างได้"]])
+    eh = list(es[1])
+    ck("ไฟล์ Error หัวคอลัมน์บังคับแดง ที่เหลือเทา ERROR แดง (แบบ PV Desk)", [tone(c) for c in eh], [RED if c.value == "Contract Code" else GREY for c in eh[:-1]] + [RED])
+    ck("ช่อง ERROR ของแถวที่ผิดระบายแดง แถวที่ถูกไม่ระบาย", [tone(es.cell(row=r, column=len(hd) + 1))[0] for r in (2, 3, 4, 5, 7)], [None, RED[0], None, RED[0], RED[0]])
+    rs = [[c.value for c in r] for r in ew["How to fill"].iter_rows()]
+    ck("ชีต How to fill บอกคอลัมน์บังคับ แบบ PV Desk", [r[:3] for r in rs], [["Column", "Required", "Type"], ["Contract Code", "Yes", "Text"], ["Submit Date to Draft", "No", "Date (dd/mm/yyyy)"]])
     put(page, "#dropTask", TASK)
     ck("ใส่ไฟล์ที่ถูกแทน กล่องตีกลับหาย ผลขึ้น", (page.is_visible("#err"), page.is_visible("#s2")), (False, True))
     put(page, "#dropDraft", TASK)

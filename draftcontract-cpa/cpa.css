@@ -41,7 +41,7 @@ header p{margin:2px 0 0;color:var(--muted)}
 .drop .f{margin-top:auto;padding-top:6px;font-size:14px;color:var(--blue);font-weight:600;word-break:break-all}
 .drop.done{border-style:solid;border-color:var(--blue-line);background:var(--blue-soft)}
 .drop.done .h2{display:none}
-.drop.done .f{display:none} /* ชื่อไฟล์ซ้ำกับหัวช่อง พี่ให้เอาออก 04/12/2026 ; ชื่อจริงดูได้เมื่อชี้ที่ช่อง */
+.drop.done .f{color:var(--muted);font-weight:400} /* แนบแล้ว ขนาดไฟล์ (พี่ปอนด์ 04/12/2026) ชื่อจริงดูได้เมื่อชี้ที่ช่อง */
 .drop.bad{border-style:solid;border-color:var(--red);background:var(--red-soft)}
 .drop.bad .f{color:var(--red)}
 
@@ -108,8 +108,6 @@ button.big{width:100%;padding:15px 20px;font-size:17px;border-radius:12px}
 .nw{white-space:nowrap}
 
 .err{background:var(--red-soft);color:var(--red);border-radius:10px;padding:10px 14px;font-size:15px;margin:12px 0 0}
-footer{color:var(--faint);font-size:13px;text-align:center;margin-top:6px}
-footer a{color:inherit}
 /* มือถือ: รหัสสัญญาไม่ขาดกลางรหัส , ปุ่มโหลดขึ้นสองบรรทัด คำว่าดาวน์โหลดบน ชื่อไฟล์ล่าง (ภาพ 375 px 04/12/2026) */
 @media (max-width:640px){
   .card{padding:18px 16px}

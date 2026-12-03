@@ -143,6 +143,16 @@ with sync_playwright() as pw:
 
     name, out = download(page)
     ck("ชื่อไฟล์ที่โหลด", name, OUTNAME)
+    ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
+    if page.locator("#img").count():
+        with page.expect_download(timeout=20000) as d:
+            page.click("#img")
+        ck("ชื่อรูปสรุปตามวัน", d.value.suggested_filename, OUTNAME.replace(".xlsx", ".png"))
+        png = SHOTS / "cpa_day.png"
+        d.value.save_as(png)
+        head = png.read_bytes()[:24]
+        import struct as _st
+        ck("เป็นไฟล์ PNG กว้าง 1920 (คมพอส่งในแชท)", (head[:8] == b"\x89PNG\r\n\x1a\n", _st.unpack(">I", head[16:20])[0]), (True, 1920))
     wb = openpyxl.load_workbook(out)
     ck("ชีต", wb.sheetnames, ["Draft", "Summary", "History"])
     sm = [[c.value for c in r] for r in wb["Summary"].iter_rows()]

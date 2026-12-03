@@ -77,6 +77,18 @@ run("Status CPA กับ Submit Date CPA ในไฟล์เดิมติ�
   ck("ค่าสองคอลัมน์ติดมา", pS.draftRows[0].slice(6), ["Done", d(2026, 12, 2)]);
 });
 
+run("ข้อมูลรูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เก็บรูปวันที่ชนไฟล์)", () => {
+  const dR = { name: "Draft", header: DRAFT_HEAD, rows: [dr(code("A", 1), "ปีม", "Done", d(2026, 12, 1)), dr(code("A", 2), "ปีม", null, d(2026, 12, 1)), dr(code("D", 1), "กิ๊ก", "Done", d(2026, 11, 1))] };
+  const tR = { header: TASK_HEAD, rows: [[code("A", 1), "ZZXA001", d(2026, 3, 1)], [code("A", 2), "ZZXA002", d(2026, 3, 1)], [code("N", 1), "ZZXN001", d(2026, 3, 1)]] };
+  const pR = need("plan")({ task: tR, draft: dR, history: null, today: TODAY });
+  const rR = need("assign")(pR, ["กิ๊ก"], 1);
+  const rep = need("dayReport")(pR, rR.rows);
+  ck("วันที่ของรูป", rep.date, TODAY);
+  ck("ตัวเลขการ์ดเท่าหน้าเว็บ", rep.cards, { task: 3, new: 1, old: 2, done: 1, pending: 2 });
+  ck("แถวใน History", rep.history, 1);
+  ck("รายคน งานใหม่วันนี้ งานทั้งหมด ยังไม่ทำ", rep.people, [{ name: "ปีม", new: 0, total: 2, pending: 1 }, { name: "กิ๊ก", new: 1, total: 1, pending: 1 }]);
+});
+
 console.log("\n━━ ③ รอบถัดไป (ไฟล์รอบก่อนมีชีต History) ━━");
 run("plan รอบสอง", () => {
   const p = need("plan")({ task, draft, history, today: TODAY });

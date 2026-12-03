@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
@@ -212,23 +212,19 @@ function refresh() {
   renderDownload();
 }
 
+const CARDS = [["task", "แถวใน taskList", ""], ["new", "งานใหม่", "new"], ["old", "งานเก่า", ""], ["done", "ทำแล้ว", "ok"], ["pending", "งานที่ยังไม่ทำ", "warn"]];
 function renderSummary() {
   const st = S.p.stats;
   const chip = (cls, n, l) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l));
   // ป้ายสั้นตามที่พี่ปอนด์เลือกคำ 03/12/2026: งานเก่า , งานใหม่ , งานที่ยังไม่ทำ , History ทั้งหมดพร้อมจำนวนที่ย้ายเพิ่มวันนี้
-  const rows = S.res ? S.res.rows : S.p.draftRows;
-  const pending = rows.filter((r) => r[S.p.ix.remark] == null || String(r[S.p.ix.remark]).trim() === "").length;
+  const rep = dayReport(S.p, S.res ? S.res.rows : S.p.draftRows); // ตัวเลขชุดเดียวกับรูปสรุป
   // การ์ด 2 แถว (พี่ปอนด์ 03/12/2026): แถวบนงานวันนี้ แถวล่างประวัติ
   const group = (label, ...cs) => el("div", { class: cs.length === 1 ? "group solo" : "group" }, el("div", { class: "gl" }, label), el("div", { class: "chips" }, ...cs));
   $("#chips").replaceChildren(
     group("งาน",
-      chip("", st.task, "แถวใน taskList"),
-      chip("new", st.new, "งานใหม่"),
-      chip("", st.found + st.noassign, "งานเก่า"),
-      chip("ok", rows.length - pending, "ทำแล้ว"), // Remark CPA มีค่า (พี่ปอนด์ขอ 04/12/2026 เรียง แถวใน taskList งานใหม่ งานเก่า ทำแล้ว ยังไม่ทำ)
-      chip("warn", pending, "งานที่ยังไม่ทำ")),
+      ...CARDS.map(([k, l, cls]) => chip(cls, rep.cards[k], l))), // เรียงตามที่พี่ปอนด์ขอ 04/12/2026 ; ทำแล้ว = Remark CPA มีค่า
     group("ประวัติ",
-      chip("", S.p.historyRows.length, "แถวใน History")),
+      chip("", rep.history, "แถวใน History")),
   );
   // กล่องรายละเอียดเอาออก (พี่ปอนด์ 04/12/2026) เหลือแค่คำเตือนสีแดงเมื่อไฟล์มีปัญหาที่ต้องระวัง
   const n = [];
@@ -423,6 +419,84 @@ export async function buildFile(p, res) {
   return addValidation(await styleHeaders(u8, bold), { 1: dvFor(p.draftHeader) });
 }
 
+/* รูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เผื่ออยากได้รูปวันที่ชนไฟล์) วาดเองบน canvas ไม่ต้องพึ่งไลบรารีจับภาพหน้าจอ
+   กว้าง 960 วาดที่ 2 เท่าได้ 1920 px คมพอส่งในแชท ; สีและฟอนต์ชุดเดียวกับหน้าเว็บ */
+const C = { bg: "#f3f5f9", card: "#ffffff", ink: "#1b2333", muted: "#5d6678", line: "#e4e8ef", soft: "#f7f9fc", blue: "#1462c4", blueSoft: "#eaf2fc", red: "#c8102e", redSoft: "#fdecef", redLine: "#f6c9d1" };
+const FONT = '"FK Sarabun","Leelawadee UI",Tahoma,sans-serif';
+const dmy = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+function box(g, x, y, w, h, r, fill, stroke) {
+  g.beginPath(); g.roundRect(x, y, w, h, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
+}
+function text(g, s, x, y, { size = 16, weight = 400, color = C.ink, align = "left" } = {}) {
+  g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = "alphabetic";
+  g.fillText(s, x, y);
+}
+async function drawDay(rep) {
+  await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 16px "FK Sarabun"`)));
+  const W = 960, P = 40, IN = W - P * 2, ROW = 40;
+  const H = 96 + 112 + 64 + 56 + ROW * (rep.people.length + 2) + 64;
+  const cv = document.createElement("canvas");
+  cv.width = W * 2; cv.height = H * 2;
+  const g = cv.getContext("2d");
+  g.scale(2, 2);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  box(g, 16, 16, W - 32, H - 32, 16, C.card, C.line);
+  text(g, "CPA Draft Contract", P, 68, { size: 28, weight: 700 });
+  text(g, `สรุปวันที่ ${dmy(rep.date)}`, W - P, 68, { size: 18, weight: 600, color: C.muted, align: "right" });
+  // การ์ด 5 ใบ
+  let y = 96;
+  const gap = 12, cw = (IN - gap * 4) / 5;
+  CARDS.forEach(([k, l, cls], i) => {
+    const x = P + i * (cw + gap);
+    const warn = cls === "warn";
+    box(g, x, y, cw, 92, 12, warn ? C.redSoft : C.soft, warn ? C.redLine : C.line);
+    text(g, fmt(rep.cards[k]), x + 16, y + 46, { size: 30, weight: 700, color: warn ? C.red : cls === "new" ? C.blue : C.ink });
+    text(g, l, x + 16, y + 74, { size: 15, color: C.muted });
+  });
+  y += 92 + 20;
+  box(g, P, y, IN, 48, 12, C.soft, C.line);
+  text(g, "แถวใน History", P + 16, y + 31, { size: 16, color: C.muted });
+  text(g, fmt(rep.history), W - P - 16, y + 32, { size: 20, weight: 700, align: "right" });
+  y += 48 + 44;
+  // ตารางรายคน
+  text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
+  y += 16;
+  const cols = [[P + 16, "ชื่อ", "left"], [P + IN * 0.55, "งานใหม่วันนี้", "right"], [P + IN * 0.78, "งานทั้งหมด", "right"], [W - P - 16, "ยังไม่ทำ", "right"]];
+  box(g, P, y, IN, ROW * (rep.people.length + 2), 12, null, C.line);
+  g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
+  cols.forEach(([x, h, a]) => text(g, h, x, y + 26, { size: 14, weight: 600, color: C.muted, align: a }));
+  const sum = { new: 0, total: 0, pending: 0 };
+  const line = (yy) => { g.strokeStyle = C.line; g.beginPath(); g.moveTo(P, yy); g.lineTo(W - P, yy); g.stroke(); };
+  rep.people.forEach((o, i) => {
+    const yy = y + ROW * (i + 1);
+    line(yy);
+    text(g, o.name, cols[0][0], yy + 26, { size: 16, weight: 600 });
+    text(g, fmt(o.new), cols[1][0], yy + 26, { size: 16, color: o.new ? C.blue : C.muted, weight: o.new ? 700 : 400, align: "right" });
+    text(g, fmt(o.total), cols[2][0], yy + 26, { size: 16, align: "right" });
+    text(g, fmt(o.pending), cols[3][0], yy + 26, { size: 16, color: o.pending ? C.red : C.muted, weight: o.pending ? 700 : 400, align: "right" });
+    sum.new += o.new; sum.total += o.total; sum.pending += o.pending;
+  });
+  const ys = y + ROW * (rep.people.length + 1);
+  line(ys);
+  text(g, "รวม", cols[0][0], ys + 26, { size: 16, weight: 700 });
+  [sum.new, sum.total, sum.pending].forEach((v, i) => text(g, fmt(v), cols[i + 1][0], ys + 26, { size: 16, weight: 700, align: "right" }));
+  text(g, `ไฟล์ ${outName(rep.date)}`, P, H - 34, { size: 13, color: C.muted });
+  return new Promise((res) => cv.toBlob(res, "image/png"));
+}
+async function downloadImage() {
+  const btn = $("#img");
+  btn.disabled = true;
+  try {
+    const blob = await drawDay(dayReport(S.p, S.res.rows));
+    const a = el("a", { href: URL.createObjectURL(blob), download: outName(S.p.today).replace(/\.xlsx$/, ".png") });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch (e) { showErr("ทำรูปไม่สำเร็จ " + (e.message || e)); }
+  btn.disabled = false;
+}
+
 async function download() {
   const btn = $("#dl");
   btn.disabled = true;
@@ -471,4 +545,5 @@ $("#addName").addEventListener("click", addName);
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 $("#dl").addEventListener("click", download);
 $("#tpl").addEventListener("click", downloadTemplate);
+$("#img").addEventListener("click", downloadImage);
 document.documentElement.dataset.ready = "1";

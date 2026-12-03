@@ -306,3 +306,27 @@ export function rulesSheet(kind, header) {
 const pad2 = (n) => String(n).padStart(2, "0");
 /** ชื่อไฟล์ผล ห้ามมี / ในชื่อไฟล์ จึงใช้ขีดแทน */
 export const outName = (d) => `draftContract ${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
+
+/* ข้อมูลรูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เก็บรูปวันที่ชนไฟล์) ตัวเลขชุดเดียวกับการ์ดบนหน้าเว็บ
+   people = คนที่มีชื่อใน Assign ของไฟล์ผล: งานใหม่วันนี้ , งานทั้งหมด , ยังไม่ทำ (Remark CPA ว่าง) */
+export function dayReport(p, rows) {
+  const { ix } = p;
+  const blank = (v) => v == null || String(v).trim() === "";
+  const pending = rows.filter((r) => blank(r[ix.remark])).length;
+  const per = new Map();
+  rows.forEach((r, i) => {
+    if (blank(r[ix.assign])) return;
+    const name = String(r[ix.assign]).trim();
+    const o = per.get(name) || { name, new: 0, total: 0, pending: 0 };
+    o.total++;
+    if (p.status[i] === "new") o.new++;
+    if (blank(r[ix.remark])) o.pending++;
+    per.set(name, o);
+  });
+  return {
+    date: p.today,
+    cards: { task: p.stats.task, new: p.stats.new, old: p.stats.found + p.stats.noassign, done: rows.length - pending, pending },
+    history: p.historyRows.length,
+    people: [...per.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "th")),
+  };
+}

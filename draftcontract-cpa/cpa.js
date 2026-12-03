@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
@@ -414,13 +414,13 @@ const dvFor = (header) => [{ col: findCol(header, COL.status), type: "list" }, {
 
 /* template draftContract สำหรับทีมที่เริ่มใหม่ หรือเตรียมไฟล์รอบแรก: ชีต Draft History และกติกา */
 async function downloadTemplate() {
-  const head = [COL.key, ...CARRY];
+  const head = [COL.key, ...CARRY, ...TASK_COLUMNS.filter((c) => c !== COL.key)]; // 6 คอลัมน์หลักนำหน้า แล้วต่อคอลัมน์ที่เหลือของ taskList (พี่ปอนด์ 04/12/2026) ตัวอ่านหาคอลัมน์ตามชื่อ ลำดับไม่มีผล
   const wb = XLSX.utils.book_new();
   const d = XLSX.utils.aoa_to_sheet([head]);
-  d["!cols"] = head.map((h) => ({ wch: Math.max(14, h.length + 4) }));
+  d["!cols"] = head.map((h) => ({ wch: Math.min(32, Math.max(14, h.length + 4)) }));
   XLSX.utils.book_append_sheet(wb, d, "Draft");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[...head, COL.moved, COL.round]]), "History");
-  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft"));
+  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft", head));
   rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
   XLSX.utils.book_append_sheet(wb, rs, "How to fill");
   let u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })), {},

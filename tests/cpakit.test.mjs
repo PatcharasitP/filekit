@@ -239,7 +239,9 @@ run("checkFile", () => {
   ck("draftContract ต้องมี 4 คอลัมน์ ขาด Assign กับ Date Assign", chk("draft", ["Contract Code", "Remark CPA"], []).missing, ["Assign", "Date Assign"]);
   ck("draftContract ค่าใน Date Assign เป็นข้อความได้ (ไฟล์จริงมี Backlog)", chk("draft", ["Contract Code", "Assign", "Remark CPA", "Date Assign"], [[code("A", 1), null, null, "Backlog"]]).errors.length, 0);
   ck("draftContract บังคับกรอกแค่ Contract Code (พี่ปอนด์ 04/12/2026) แถวที่มีข้อมูลแต่รหัสว่าง = ผิด", [...chk("draft", ["Contract Code", "Assign", "Remark CPA", "Date Assign"], [[null, "ปีม", null, null]]).byRow.values()], ["Contract Code ว่าง ต้องมีค่า"]);
-  const rs = need("rulesSheet")("draft", ["Contract Code", "Remark CPA"]);
+  const rs = need("rulesSheet")("draft");
+  const rh = need("rulesSheet")("draft", ["Contract Code", "Start Date", "Head DQM Date", "Status CPA"]);
+  ck("ส่งหัวมา ไล่ทุกคอลัมน์ตามหัว เดาชนิดจากชื่อ (template)", rh.slice(1).map((r) => r.slice(0, 3)), [["Contract Code", "Yes", "Text"], ["Start Date", "No", "Date (dd/mm/yyyy)"], ["Head DQM Date", "No", "Text"], ["Status CPA", "No", "List (Done, Reject, Remark)"]]);
   ck("ชีต How to fill หัวแบบ PV Desk (พี่ปอนด์ 04/12/2026)", rs[0], ["Column", "Required", "Type", "Example"]);
   ck("ทุกคอลัมน์ของ draftContract บังคับกรอกแค่ Contract Code", rs.slice(1).map((r) => [r[0], r[1], r[2]]), [["Contract Code", "Yes", "Text"], ["Assign", "No", "Text"], ["Remark CPA", "No", "Text"], ["Date Assign", "No", "Date (dd/mm/yyyy)"], ["Status CPA", "No", "List (Done, Reject, Remark)"], ["Submit Date CPA", "No", "Date (dd/mm/yyyy)"]]);
   ck("ข้อความในชีตไม่มีโน้ตภายในหลุด", rs.flat().some((v) => /พี่ปอนด์/.test(String(v ?? ""))), false);

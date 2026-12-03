@@ -9,6 +9,7 @@
 import datetime
 import re
 import os
+import csv
 import pathlib
 import sys
 import tempfile
@@ -272,22 +273,31 @@ with sync_playwright() as pw:
     d.value.save_as(tp)
     tw = openpyxl.load_workbook(tp)
     ck("template มีชีต Draft History How to fill", tw.sheetnames, ["Draft", "History", "How to fill"])
-    ck("หัวชีต Draft ของ template", [c.value for c in tw["Draft"][1]], ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"])
-    ck("template Status CPA เป็น dropdown Done Reject Remark , Submit Date CPA ต้องเป็นวันที่", dv_of(tw["Draft"]), {"E": ("list", '"Done,Reject,Remark"'), "F": ("date", "1")})
+    _task_cols = next(csv.reader(open(TASK, encoding="utf-8-sig")))
+    TPL_HEAD = ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"] + [c for c in _task_cols if c != "Contract Code"]
+    ck("หัวชีต Draft ของ template = 6 คอลัมน์เดิมนำหน้า แล้วต่อคอลัมน์ที่เหลือของ taskList (พี่ปอนด์ 04/12/2026)", [c.value for c in tw["Draft"][1]], TPL_HEAD)
+    ck("template Status CPA เป็น dropdown Done Reject Remark , Submit Date CPA ต้องเป็นวันที่", dv_of(tw["Draft"]), {openpyxl.utils.get_column_letter(TPL_HEAD.index("Status CPA") + 1): ("list", '"Done,Reject,Remark"'), openpyxl.utils.get_column_letter(TPL_HEAD.index("Submit Date CPA") + 1): ("date", "1")})
     import zipfile as _zf
     _x = _zf.ZipFile(tp).read("xl/worksheets/sheet1.xml").decode()
     ck("ลำดับ XML ที่ Excel บังคับ: dataValidations มาก่อน ignoredErrors (Excel จริงเปิดไม่ได้เมื่อสลับ จับได้ 04/12/2026)", _x.find("<dataValidations") < _x.find("<ignoredErrors") if "<ignoredErrors" in _x else True, True)
     RED, GREY = ("FFFDECEC", "FFA80000"), ("FFF2F2F2", "FF5F5B57")
     def tone(c):
         return (c.fill.fgColor.rgb if c.fill and c.fill.fill_type else None, c.font.color.rgb if c.font and c.font.color else None)
-    ck("template หัวแบบ PV Desk บังคับกรอกแดง ไม่บังคับเทา (พี่ปอนด์ 04/12/2026)", [tone(c) for c in tw["Draft"][1]], [RED] + [GREY] * 5)
-    ck("หัวชีต History ของ template ต่อท้าย Moved Out", [c.value for c in tw["History"][1]][-2:], ["Moved Out Date", "Moved Out Round"])
+    ck("template หัวแบบ PV Desk บังคับกรอกแดง ไม่บังคับเทา (พี่ปอนด์ 04/12/2026)", [tone(c) for c in tw["Draft"][1]], [RED] + [GREY] * (len(TPL_HEAD) - 1))
+    ck("หัวชีต History ของ template = หัว Draft ต่อท้าย Moved Out", [c.value for c in tw["History"][1]], TPL_HEAD + ["Moved Out Date", "Moved Out Round"])
+    ck("ชีต How to fill มีทุกคอลัมน์ของ template", [r[0].value for r in tw["How to fill"].iter_rows(min_row=2)], TPL_HEAD)
     ck("ชีต How to fill บอกว่าบังคับกรอกแค่ Contract Code", [r[0].value for r in tw["How to fill"].iter_rows(min_row=2) if r[1].value == "Yes"], ["Contract Code"])
     _, outv = download(page)
     dw = openpyxl.load_workbook(outv)["Draft"]
     hdr = [c.value for c in dw[1]]
     L = openpyxl.utils.get_column_letter
     ck("ไฟล์ผลประจำวัน ชีต Draft มี dropdown Status CPA กับวันที่ Submit Date CPA ด้วย", dv_of(dw), {L(hdr.index("Status CPA") + 1): ("list", '"Done,Reject,Remark"'), L(hdr.index("Submit Date CPA") + 1): ("date", "1")})
+
+    print("\n━━ ⑦ง ใช้ Template เปล่าเป็น draftContract รอบแรก ━━")
+    put(page, "#dropDraft", tp)
+    put(page, "#dropTask", TASK)
+    ck("Template เปล่าใช้เป็นไฟล์รอบแรกได้ ไม่ถูกตีกลับ ทุกแถวเป็นงานใหม่", (page.is_visible("#err"), page.is_visible("#s2"), chips(page)[:3]), (False, True, ["12", "12", "0"]))
+    put(page, "#dropDraft", DRAFT)
 
     print("\n━━ ⑦ข ไฟล์ผิดรูปแบบ ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━")
     import csv as _csv

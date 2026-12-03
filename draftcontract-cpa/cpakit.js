@@ -254,6 +254,13 @@ export function summary(p, rows) {
 // กติกาไฟล์ (พี่ปอนด์ 04/12/2026): บังคับกรอกแค่ Contract Code , draftContract ต้องมีคอลัมน์ Assign Remark CPA Date Assign (ค่าว่างได้)
 // type กับ ex ใช้ทำชีต How to fill แบบ Template ของ PV Desk (Column, Required, Type, Example) ข้อความในชีตเป็นอังกฤษตามแบบนั้น
 const DATE_T = "Date (dd/mm/yyyy)";
+// คอลัมน์ของ taskList ที่โหลดจาก SMT ตามลำดับในไฟล์จริง (เทียบหัวไฟล์จริง 04/12/2026) ใช้ทำ Template ให้หน้าตาเหมือนไฟล์ผล
+export const TASK_COLUMNS = ["Contract Code", "Location Id", "Old Location Id", "Start Date", "End Date", "Created Date", "Subcontractor",
+  "Mentor", "ContractDocument", "Head DQM Date", "Remark", "Cancelled Reason", "Submit Date from SAR to Waiting Review Legal SMT",
+  "Submit Date to Draft", "Submit Date from SAR to Waiting Review Completed Contract", "Rejected Date", "Rejected By", "Rejected Reason"];
+// Head DQM Date ในไฟล์จริงมีค่าที่ไม่ใช่วันที่ปนเยอะ จึงไม่บอกเป็น Date
+const TASK_DATES = new Set(["Start Date", "End Date", "Created Date", "Submit Date from SAR to Waiting Review Legal SMT", "Submit Date to Draft",
+  "Submit Date from SAR to Waiting Review Completed Contract", "Rejected Date"]);
 export const RULES = {
   task: [
     { col: COL.key, haveCol: true, need: true, unique: true, type: "Text", ex: "ABC0001-2026-C001-001" },
@@ -300,9 +307,16 @@ export function checkFile(kind, header, rows, rowNos = null) {
   return { missing, errors, byRow };
 }
 
-/** ชีต How to fill ของ template และไฟล์ Error แบบ PV Desk: Column , Required (Yes = ต้องกรอก) , Type , Example */
-export function rulesSheet(kind) {
-  return [["Column", "Required", "Type", "Example"], ...(RULES[kind] || []).map((r) => [r.col, r.need ? "Yes" : "No", r.type, r.ex ?? null])];
+/** ชีต How to fill ของ template และไฟล์ Error แบบ PV Desk: Column , Required (Yes = ต้องกรอก) , Type , Example
+ *  ส่ง header มา = ไล่ทุกคอลัมน์ตามหัวนั้น (template) คอลัมน์ที่ไม่มีกติกาเป็น No และเดาชนิดจากชื่อ */
+export function rulesSheet(kind, header = null) {
+  const rules = RULES[kind] || [];
+  const row = (r) => [r.col, r.need ? "Yes" : "No", r.type, r.ex ?? null];
+  if (!header) return [["Column", "Required", "Type", "Example"], ...rules.map(row)];
+  return [["Column", "Required", "Type", "Example"], ...header.map((h) => {
+    const r = [...RULES.draft, ...RULES.task].find((x) => x.col === h);
+    return r ? row(r) : [h, "No", TASK_DATES.has(h) ? DATE_T : "Text", null];
+  })];
 }
 
 const pad2 = (n) => String(n).padStart(2, "0");

@@ -30,8 +30,15 @@ def ck(label, cond, detail=""):
 
 
 def seen(pg):
-    """ข้อความที่มองเห็นจริงในผืนงาน (innerText ไม่รวมของที่ display:none)"""
-    return pg.evaluate("() => document.querySelector('.s2-stage')?.innerText || ''").replace("\n", " ")
+    """ข้อความที่มองเห็นจริงในผืนงาน (innerText ไม่รวมของที่ display:none)
+    ‼️ 18/11/2026 pdf-pages พับข้อความแนะนำไว้ในกล่อง วิธีใช้ (details ปิดตั้งแต่เปิด) innerText จึงไม่เห็นเลย
+       เทสเขียวหลอกข้อ ห้ามด้านขวา และ ห้ามคลิก บนจอแคบ (กวาดเทส 04/12/2026) กางทุกกล่องก่อนอ่านแบบที่คนกดอ่าน"""
+    return pg.evaluate("""() => {
+        const st = document.querySelector('.s2-stage');
+        if (!st) return '';
+        st.querySelectorAll('details').forEach(d => { d.open = true; });
+        return st.innerText;
+    }""").replace("\n", " ")
 
 
 VIEWS = [("iPhone SE แนวตั้ง", 375, 667, True), ("iPhone 15 แนวนอน", 852, 393, True),

@@ -21,6 +21,13 @@ const tagOf = (fi) => String.fromCharCode(65 + (fi % 26)) + (fi >= 26 ? String(M
 const STYLE = `
 .pp-range{display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--sp2,8px);margin-top:var(--sp2,8px)}
 .pp-range input{flex:1 1 150px;min-width:0;width:auto}
+/* ‼️ 04/12/2026 กวาดเทสเจอ: ช่องนี้ไม่อยู่ใน .field จึงได้สไตล์ตั้งต้นของเบราว์เซอร์ กล่องขาวเหลี่ยมในโหมดมืด
+   และตอนปิดใช้งานตัวหนังสือ 1.41:1 (tests/browser_visible.py) ใช้สีชุดเดียวกับ .field input ของเว็บ */
+.pp-range input{font:inherit;font-size:14px;font-weight:500;padding:6px 12px;border-radius:var(--r-sm,10px);
+  border:1px solid var(--text-mute);background:var(--bg-soft);color:var(--text)}
+.pp-range input::placeholder{color:var(--text-dim);opacity:1}
+.pp-range input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:transparent}
+.pp-range input:disabled{cursor:not-allowed}
 .pp-range .btn{flex:none}
 .pp-left{display:flex;flex-direction:column;gap:10px}
 /* ‼️ มีที่มากขึ้นแล้วจากการเลิกใช้แผงขวา จึงตั้งการ์ดขั้นต่ำให้ใหญ่ขึ้นด้วย
@@ -596,9 +603,15 @@ export function mount(tool) {
       tr("ใส่หลายไฟล์ได้ ป้าย A B C บอกว่าหน้านั้นมาจากไฟล์ไหน",
          "Multiple files welcome. The A B C tag shows which file a page came from")),
     // พี่ปอนด์อยากให้จุดหกจุดกดได้ (19/11/2026) el() ถอด title ทิ้งทุกที่ จึงบอกไว้ตรงนี้แทน
-    el("div", { class: "note" },
+    el("div", { class: "note s2-only-wide" },
       tr("คลิกแถวไฟล์ด้านขวา เลือกทุกหน้าของไฟล์นั้น ลากแถวเพื่อสลับลำดับไฟล์",
          "Click a file row on the right to select all its pages, drag it to reorder files")),
+    /* ‼️ 04/12/2026 กวาดเทสเจอ: ข้อความข้างบนเคยโชว์บนมือถือด้วย แต่จอแคบไม่มีแผงขวา (แถวไฟล์อยู่ในลิ้นชัก ตัวเลือก)
+       และแตะพื้นแถวบนจอสัมผัส เบราว์เซอร์ดึงการแตะไปเข้าปุ่มชื่อไฟล์ที่อยู่ใกล้ กลายเป็นเปิดดูไฟล์ ไม่ได้เลือกหน้า
+       (narrow_rows6.log) จอแคบจึงบอกเฉพาะทางที่ใช้ได้จริง คือปุ่มขึ้นลงของแถว */
+    el("div", { class: "note s2-only-narrow" },
+      tr("สลับลำดับไฟล์ด้วยปุ่มขึ้นลงของแถวไฟล์ ในปุ่ม ตัวเลือก",
+         "Reorder files with the up and down buttons on each file row, under Options")),
     el("div", { class: "note" },
       tr("ไฟล์ที่ได้จะไม่มีสารบัญ/บุ๊กมาร์กของไฟล์เดิมติดมา",
          "The result will not carry over the original bookmarks")),

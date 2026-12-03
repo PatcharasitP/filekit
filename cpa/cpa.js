@@ -225,12 +225,27 @@ function renderSummary() {
       ...CARDS.map(([k, l, cls]) => chip(cls, rep.cards[k], l))), // เรียงตามที่พี่ปอนด์ขอ 04/12/2026 ; ทำแล้ว = Remark CPA มีค่า
     group("ประวัติ",
       chip("", rep.history, "แถวใน History")),
+    perTable(rep),
   );
   // กล่องรายละเอียดเอาออก (พี่ปอนด์ 04/12/2026) เหลือแค่คำเตือนสีแดงเมื่อไฟล์มีปัญหาที่ต้องระวัง
   const n = [];
   if (st.blankTaskKeys) n.push(el("p", { class: "note warn" }, `taskList มี ${fmt(st.blankTaskKeys)} แถวที่ Contract Code ว่าง นับเป็นงานใหม่`));
   if (findCol(S.src.draft.header, COL.assign) < 0) n.push(el("p", { class: "note warn" }, "ไฟล์ draftContract ไม่มีคอลัมน์ Assign ทุกงานจะนับว่ายังไม่มีคนรับ ตรวจว่าใส่ไฟล์ถูกช่อง"));
   $("#notes").replaceChildren(...n);
+}
+
+// ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป , คนที่ยังไม่มีงานไม่ขึ้น
+const PER_HEAD = ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"];
+function perTable(rep) {
+  if (!rep.people.length) return null;
+  const sum = { new: 0, total: 0, pending: 0 };
+  for (const o of rep.people) { sum.new += o.new; sum.total += o.total; sum.pending += o.pending; }
+  const num = (v, cls) => el("td", { class: "num" + (v && cls ? " " + cls : "") }, fmt(v));
+  const row = (o, total) => el("tr", { class: total ? "sum" : null }, el("td", {}, total ? "รวม" : o.name), num(o.new, "new"), num(o.total), num(o.pending, "warn"));
+  return el("div", { class: "group" }, el("div", { class: "gl" }, "งานรายคน"),
+    el("div", { class: "wrap" }, el("table", { class: "tbl per" },
+      el("thead", {}, el("tr", {}, ...PER_HEAD.map((h, i) => el("th", { class: i ? "num" : null }, h)))),
+      el("tbody", {}, ...rep.people.map((o) => row(o)), row(sum, true)))));
 }
 
 function renderPeople() {
@@ -463,7 +478,7 @@ async function drawDay(rep) {
   // ตารางรายคน
   text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
   y += 16;
-  const cols = [[P + 16, "ชื่อ", "left"], [P + IN * 0.55, "งานใหม่วันนี้", "right"], [P + IN * 0.78, "งานทั้งหมด", "right"], [W - P - 16, "ยังไม่ทำ", "right"]];
+  const cols = [[P + 16, PER_HEAD[0], "left"], [P + IN * 0.55, PER_HEAD[1], "right"], [P + IN * 0.78, PER_HEAD[2], "right"], [W - P - 16, PER_HEAD[3], "right"]];
   box(g, P, y, IN, ROW * (rep.people.length + 2), 12, null, C.line);
   g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
   cols.forEach(([x, h, a]) => text(g, h, x, y + 26, { size: 14, weight: 600, color: C.muted, align: a }));

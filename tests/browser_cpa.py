@@ -103,7 +103,7 @@ with sync_playwright() as pw:
     ck("ป้ายสรุปตามคำพี่ แถวใน taskList งานเก่า งานใหม่ งานที่ยังไม่ทำ แถวใน History", page.locator("#chips .chip .l").all_inner_texts(), ["แถวใน taskList", "งานใหม่", "งานเก่า", "ทำแล้ว", "งานที่ยังไม่ทำ", "แถวใน History"])
     ck("ใส่ไฟล์แล้วไม่มีบรรทัดชื่อไฟล์ซ้ำใต้หัวช่อง (พี่ปอนด์ 04/12/2026)", [page.is_visible("#dropTask [data-file]"), page.is_visible("#dropDraft [data-file]")], [False, False])
     ck("หัวช่องใส่ไฟล์ไม่มีเครื่องหมายถูกต่อท้าย (พี่ปอนด์ 04/12/2026)", page.evaluate("() => [...document.querySelectorAll('.drop .t')].map(e => getComputedStyle(e, '::after').content)"), ["none", "none"])
-    ck("การ์ด 2 แถว งานวันนี้ กับ ประวัติ", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "ประวัติ"])
+    ck("ขั้นสรุปมี 3 กลุ่ม งาน ประวัติ และงานรายคน (พี่ปอนด์ 04/12/2026)", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])
     ck("ตัวเลขสรุป: 12 แถว งานเก่า 8 (6 มีคน + 2 ว่าง) ทำแล้ว 1 (Remark มีแค่ A002) ใหม่ 4 ยังไม่ทำ 11 History 3 (ประวัติเหลือการ์ดเดียว พี่สั่ง 04/12/2026)", chips(page), ["12", "4", "8", "1", "11", "3"])
     ck("การ์ดไม่มีบรรทัดเล็กใต้ตัวเลข (พี่สั่งแยกเป็นการ์ด)", page.locator("#chips .chip .s").count(), 0)
     ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือน (พี่ปอนด์ 04/12/2026)", (page.locator("details").count(), page.locator("#notes p").count()), (0, 0))
@@ -143,6 +143,14 @@ with sync_playwright() as pw:
 
     name, out = download(page)
     ck("ชื่อไฟล์ที่โหลด", name, OUTNAME)
+    print("\n━━ ④ข ตารางงานรายคนบนหน้าเว็บ ชุดเดียวกับรูป (พี่ปอนด์ 04/12/2026) ━━")
+    ck("มีตารางงานรายคนในขั้นสรุป", page.locator("#s2 table.per").count(), 1)
+    if page.locator("#s2 table.per").count():
+        ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"])
+        prow = [r.split("\t") for r in page.locator("#s2 table.per tbody tr").all_inner_texts()]
+        ck("แถวสุดท้ายเป็นรวม งานทั้งหมดเท่าแถวใน taskList", (prow[-1][0], prow[-1][2]), ("รวม", "12"))
+        ck("ผลรวมรายคนตรงแถวรวม", [sum(int(r[c]) for r in prow[:-1]) for c in (1, 2, 3)], [int(prow[-1][c]) for c in (1, 2, 3)])
+        ck("ยังไม่ทำรวมเท่าการ์ดงานที่ยังไม่ทำ", prow[-1][3], page.locator("#chips .chip.warn .n").inner_text())
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
     ck("ป้ายปุ่มสั้น ดาวน์โหลดรูป (พี่ปอนด์ 04/12/2026)", page.inner_text("#img").strip(), "ดาวน์โหลดรูป")
     if page.locator("#img").count():

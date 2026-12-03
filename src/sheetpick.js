@@ -13,7 +13,7 @@ import { readXlsx, xlsxBytes, fixExcelDateSkew } from "./xlsxutil.js";
 
 const TEXTY = ["csv", "txt", "tsv"];
 
-export { fixExcelDateSkew }; // ย้ายไป xlsxutil.js 03/12/2026 ให้หน้า cpa/ ใช้ได้โดยไม่ลากหน้าจอทั้งเว็บมาด้วย
+export { fixExcelDateSkew }; // ย้ายไป xlsxutil.js 03/12/2026 ให้หน้า draftcontract-cpa/ ใช้ได้โดยไม่ลากหน้าจอทั้งเว็บมาด้วย
 
 /** อ่านไฟล์เป็นสมุดงาน — ไฟล์ข้อความจะเดาการเข้ารหัสให้เองด้วย (ไทยเพี้ยนก็อ่านออก) */
 export async function readWorkbook(file) {

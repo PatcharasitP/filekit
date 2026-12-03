@@ -1,4 +1,4 @@
-# หน้า CPA Draft Contract (cpa/) ตรวจด้วยเบราว์เซอร์จริง: ใส่ไฟล์สมมติ เลือกคน แก้ชื่อรายแถว โหลดไฟล์ผลแล้วเปิดด้วย openpyxl
+# หน้า CPA Draft Contract (draftcontract-cpa/) ตรวจด้วยเบราว์เซอร์จริง: ใส่ไฟล์สมมติ เลือกคน แก้ชื่อรายแถว โหลดไฟล์ผลแล้วเปิดด้วย openpyxl
 #
 # ‼️ คำตอบนับเองจากเคสที่ใส่ตั้งใจใน tools/build_cpa_samples.py (ไม่ได้อ่านจากหน้าเว็บมาเป็นคำตอบ)
 #    taskList 12 แถว: เจอมีคนรับ 6 (A001..A006) , เจอแต่ Assign ว่าง 2 (B001 B002) , ใหม่ 4 (L001 N001..N003)
@@ -33,7 +33,7 @@ shutil.copy(FIX / "cpa-taskList.xlsx", TASKX)
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="filekit_cpa_"))
 SHOTS = pathlib.Path(os.environ.get("CPA_SHOTS", TMP))
 SHOTS.mkdir(parents=True, exist_ok=True)
-URL = fkui.BASE + "/cpa/"  # ฐาน URL มาจาก FK_BASE (fkui.BASE อ่านให้)
+URL = fkui.BASE + "/draftcontract-cpa/"  # ลิงก์มีคำ draftcontract ตามที่พี่ปอนด์ขอ 04/12/2026 ; ฐาน URL มาจาก FK_BASE (fkui.BASE อ่านให้)
 TODAY = datetime.date.today()
 OUTNAME = f"draftContract {TODAY:%d-%m-%Y}.xlsx"
 
@@ -86,6 +86,17 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(URL)
     page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+
+    print("\n━━ ⓪ ลิงก์เดิม /cpa/ พาไปหน้าใหม่ ━━")
+    page.goto(fkui.BASE + "/cpa/")
+    try:
+        page.wait_for_url("**/draftcontract-cpa/", timeout=8000)
+    except Exception:
+        pass
+    ck("เปิดลิงก์เดิมแล้วไปหน้า draftcontract-cpa", page.url.rstrip("/").endswith("/draftcontract-cpa"), True)
+    page.goto(URL)
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+    ck("ลิงก์ Template มีไอคอนและเส้นใต้ ให้รู้ว่ากดได้ (พี่ปอนด์ 04/12/2026)", (page.locator("#tpl svg").count(), page.eval_on_selector("#tpl", "e => getComputedStyle(e).textDecorationLine")), (1, "underline"))
 
     print("\n━━ ① ใส่ไฟล์สลับช่องต้องฟ้อง ━━")
     put(page, "#dropTask", DRAFT)

@@ -1,6 +1,6 @@
-// เทสสมองของหน้า CPA Draft Contract (cpa/cpakit.js) รันด้วย node tests/cpakit.test.mjs
+// เทสสมองของหน้า CPA Draft Contract (draftcontract-cpa/cpakit.js) รันด้วย node tests/cpakit.test.mjs
 // ข้อมูลสมมติชุดเดียวกับ tools/build_cpa_samples.py แต่สร้างในหน่วยความจำ คำตอบนับด้วยมือจากเคสที่ใส่ตั้งใจ
-import * as K from "../cpa/cpakit.js";
+import * as K from "../draftcontract-cpa/cpakit.js";
 
 let pass = 0; const F = [];
 const ck = (name, got, want) => {

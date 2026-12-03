@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// สมองของหน้า CPA Draft Contract (cpa/) ไม่มีหน้าจอ ไม่แตะ XLSX node ทดสอบตรงได้ (tests/cpakit.test.mjs)
+// สมองของหน้า CPA Draft Contract (draftcontract-cpa/) ไม่มีหน้าจอ ไม่แตะ XLSX node ทดสอบตรงได้ (tests/cpakit.test.mjs)
 //
 // ‼️ ที่มา 03/12/2026 พี่ปอนด์ขอหน้าเฉพาะงานให้ทีม CPA เพราะเครื่องมือ excel-lookup ตัวเต็มตัวเลือกเยอะจนใช้ยาก
 //   งานจริง: โหลด taskList.csv จาก SMT (เฉพาะงานที่อยู่ขั้น Draft Contract วันนี้) ชน Contract Code กับไฟล์ Draft Contract

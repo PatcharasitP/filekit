@@ -117,8 +117,10 @@ footer a{color:inherit}
   button.primary svg{display:none}
   button.big .nw{display:block}
 }
-button.link{display:block;margin:12px 0 0 auto;border:0;background:none;padding:2px 0;font-size:14px;font-weight:600;color:var(--blue)}
-button.link:hover{background:none;text-decoration:underline}
+/* ลิงก์ Template: ไอคอนดาวน์โหลดกับเส้นใต้ ให้เห็นว่ากดได้ (พี่ปอนด์ถาม 04/12/2026) */
+button.link{display:flex;align-items:center;gap:6px;margin:12px 0 0 auto;border:0;background:none;padding:2px 0;font-size:14px;font-weight:600;color:var(--blue);text-decoration:underline;text-decoration-color:var(--blue-line);text-underline-offset:4px}
+button.link:hover{background:none;text-decoration-color:var(--blue)}
+button.link svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .err ul{margin:6px 0 8px;padding-left:20px}
 .err button{margin-top:4px;color:var(--red);border-color:#f2b8c2}
 button.ghost{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px;padding:11px 20px;border-radius:12px}

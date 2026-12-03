@@ -279,6 +279,8 @@ run("PivotTable XML", () => {
   ck("แกนวันที่ไม่มีช่องว่าง บอก containsSemiMixedTypes=0 และ maxDate บวก 1 วัน", /<cacheField name="Submit Date to Draft"[^>]*><sharedItems containsSemiMixedTypes="0"[^>]*maxDate="2026-12-04T00:00:00" count="2">/.test(x.cache), true);
   ck("พื้นที่ PivotTable ครอบค่าที่เขียนไว้ 6 บรรทัด", (x.table.match(/<location ref="([^"]+)"/) || [])[1], "A3:B8");
   ck("ตัวกรองติ๊กเฉพาะช่องว่าง", (x.table.match(/<pivotField axis="axisPage"[^>]*><items count="3">(.*?)<item t="default"\/>/) || [])[1], '<item x="0" h="1"/><item x="1"/>');
+  const xd = PV.pivotXml({ header: H, rows: [["A1", "ปีม", "Done", d(2026, 12, 2), 0], ["A2", "กิ๊ก", "done", d(2026, 12, 3), 0]], source: { table: "tblDraft" }, rowCols: [1, 3], dateCols: new Set([3]), page: { col: 2, keep: (k) => k === null }, dataCol: 0, dataName: "n", rowCaption: "c" });
+  ck("วันที่ทำครบทุกงาน ตัวกรองยังมีช่องว่างให้ติ๊ก ไม่งั้น Excel โชว์ทุกแถวเป็นงานค้าง (Excel จริง 04/12/2026 ได้ 2 แทน 0)", [/<cacheField name="Remark CPA"[^>]*><sharedItems containsBlank="1" count="2"><s v="Done"\/><m\/><\/sharedItems>/.test(xd.cache), (xd.table.match(/<pivotField axis="axisPage"[^>]*><items count="3">(.*?)<item t="default"\/>/) || [])[1]], [true, '<item x="0" h="1"/><item x="1"/>']);
   ck("หัวที่ใช้ทำ Table ได้: มีชื่อทุกช่องไม่ซ้ำแบบไม่สนตัวพิมพ์", [PV.tableOk(["A", "B"]), PV.tableOk(["A", "a"]), PV.tableOk(["A", ""])], [true, false, false]);
   ck("Table XML ชื่อคอลัมน์ escape", /<tableColumn id="1" name="A&amp;B"\/>/.test(PV.tableXml({ name: "t", ref: "A1:A2", header: ["A&B"] })), true);
 });

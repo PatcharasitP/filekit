@@ -103,6 +103,9 @@ export function pivotXml(spec) {
   const { header, rows, rowCols, dateCols = new Set(), page = null, dataCol, dataName, rowCaption, name = "PivotSummary", cacheId = 1, dateFmt = 14 } = spec;
   const used = new Map();
   for (const c of [...rowCols, ...(page ? [page.col] : [])]) used.set(c, axisItems(rows, c, dateCols.has(c)));
+  // ตัวกรองที่ติ๊กช่องว่าง ต้องมีรายการช่องว่างเสมอแม้ไม่มีแถวว่าง (วันที่ทำครบทุกงาน) ไม่งั้นทุกรายการถูกซ่อน
+  // Excel ห้ามซ่อนหมดจึงโชว์ทุกแถวแทน ยอดงานค้างกลายเป็นยอดทั้งหมด (เจอจาก Excel จริง 04/12/2026)
+  if (page && page.keep(null)) { const it = used.get(page.col); if (!it.blank) { it.blank = true; it.at.set(null, it.keys.length); } }
   // records = false (ค่าตั้งต้น): ไม่เก็บสำเนาข้อมูลใน cache ให้ Excel อ่านจาก Table ใหม่ตอนเปิด (refreshOnLoad) คอลัมน์ที่ไม่ใช่แกนจึงไม่ต้องเดาชนิดแทน Excel
   // (ไฟล์จริงมีเลข 0 ในคอลัมน์วันที่ที่ Excel ถือเป็นวันที่ และข้อความยาวเกิน 255 ตัวที่ต้องบอก longText เดาพลาดแล้ว Excel เปิดไม่ได้ 04/12/2026)
   const keep = !!spec.records;

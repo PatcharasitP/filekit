@@ -144,6 +144,7 @@ with sync_playwright() as pw:
     name, out = download(page)
     ck("ชื่อไฟล์ที่โหลด", name, OUTNAME)
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
+    ck("ป้ายปุ่มสั้น ดาวน์โหลดรูป (พี่ปอนด์ 04/12/2026)", page.inner_text("#img").strip(), "ดาวน์โหลดรูป")
     if page.locator("#img").count():
         with page.expect_download(timeout=20000) as d:
             page.click("#img")

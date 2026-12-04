@@ -122,7 +122,10 @@ with sync_playwright() as pw:
     ck("ขั้นสรุปมี 3 กลุ่ม งาน ประวัติ และงานรายคน (พี่ปอนด์ 04/12/2026)", page.locator("#chips .group > .gl, #chips .group > details > summary > .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])
     ck("ตัวเลขสรุป: 12 แถว งานเก่า 8 (6 มีคน + 2 ว่าง) ทำแล้ว 1 (Status CPA มีแค่ A002) ใหม่ 4 ยังไม่ทำ 11 History 3 (ประวัติเหลือการ์ดเดียว พี่สั่ง 04/12/2026)", chips(page), ["12", "4", "8", "1", "11", "3"])
     ck("การ์ดไม่มีบรรทัดเล็กใต้ตัวเลข (พี่สั่งแยกเป็นการ์ด)", page.locator("#chips .chip .s").count(), 0)
-    ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือน (พี่ปอนด์ 04/12/2026)", (page.locator("details:not(.per)").count(), page.locator("#notes p").count()), (0, 0))
+    ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือนสีแดง (พี่ปอนด์ 04/12/2026)", (page.locator("details:not(.per)").count(), page.locator("#notes p.warn").count()), (0, 0))
+    # พี่ปอนด์ 05/12/2026 คอลัมน์ที่ไม่ได้ใช้ขึ้นแถบเหลือง ไม่ตีกลับ ไม่หายเงียบ
+    ck("แถบเหลืองบอกคอลัมน์ draftContract ที่ไม่ติดไปไฟล์ผล", page.inner_text("#notes p.unused").strip() if page.locator("#notes p.unused").count() else None, "คอลัมน์ที่ไม่ได้ใช้ ไม่ติดไปไฟล์ผล: Reject reason, Task status, Remark CPA")
+    ck("แถบเป็นสีเหลือง", page.eval_on_selector("#notes p.unused", "e => getComputedStyle(e).backgroundColor") if page.locator("#notes p.unused").count() else None, "rgb(255, 247, 214)")
     names = page.locator("#people label").all_inner_texts()
     ck("รายชื่อจาก Assign เรียงตามจำนวน", [re.split(r"\d", n)[0].strip() for n in names], ["กิ๊ก", "ปีม", "น้อง"])
     ck("ค่าเริ่มต้นติ๊กทุกคน (พี่ปอนด์ 04/12/2026)", sorted(page.locator("#people input:checked").evaluate_all("els => els.map(e => e.value)")), sorted(["กิ๊ก", "ปีม", "น้อง"]))
@@ -416,7 +419,7 @@ with sync_playwright() as pw:
     _task_cols = next(csv.reader(open(TASK, encoding="utf-8-sig")))
     TPL_HEAD = ["Contract Code", "Assign", "Date Assign", "Status CPA", "Submit Date CPA"] + [c for c in _task_cols if c != "Contract Code"]   # ไม่มี Remark CPA แล้ว
     ck("หัวชีต Draft ของ template = 5 คอลัมน์หลักนำหน้า ไม่มี Remark CPA แล้วต่อคอลัมน์ที่เหลือของ taskList (พี่ปอนด์ 04/12/2026)", [c.value for c in tw["Draft"][1]], TPL_HEAD)
-    ck("template Status CPA เป็น dropdown Back to Draft Cancel Done Reject Remark , Submit Date CPA ต้องเป็นวันที่ (พี่ปอนด์ 04/12/2026)", dv_of(tw["Draft"]), {openpyxl.utils.get_column_letter(TPL_HEAD.index("Status CPA") + 1): ("list", '"Back to Draft,Cancel,Done,Reject,Remark"'), openpyxl.utils.get_column_letter(TPL_HEAD.index("Submit Date CPA") + 1): ("date", "1")})
+    ck("template Status CPA เป็น dropdown Cancel Done Reject Remark (เอา Back to Draft ออก พี่ปอนด์ 05/12/2026) , Submit Date CPA ต้องเป็นวันที่ (พี่ปอนด์ 04/12/2026)", dv_of(tw["Draft"]), {openpyxl.utils.get_column_letter(TPL_HEAD.index("Status CPA") + 1): ("list", '"Cancel,Done,Reject,Remark"'), openpyxl.utils.get_column_letter(TPL_HEAD.index("Submit Date CPA") + 1): ("date", "1")})
     import zipfile as _zf
     _x = _zf.ZipFile(tp).read("xl/worksheets/sheet1.xml").decode()
     ck("ลำดับ XML ที่ Excel บังคับ: dataValidations มาก่อน ignoredErrors (Excel จริงเปิดไม่ได้เมื่อสลับ จับได้ 04/12/2026)", _x.find("<dataValidations") < _x.find("<ignoredErrors") if "<ignoredErrors" in _x else True, True)
@@ -431,7 +434,7 @@ with sync_playwright() as pw:
     dw = openpyxl.load_workbook(outv)["Draft"]
     hdr = [c.value for c in dw[1]]
     L = openpyxl.utils.get_column_letter
-    ck("ไฟล์ผลประจำวัน ชีต Draft มี dropdown Status CPA กับวันที่ Submit Date CPA ด้วย", dv_of(dw), {L(hdr.index("Status CPA") + 1): ("list", '"Back to Draft,Cancel,Done,Reject,Remark"'), L(hdr.index("Submit Date CPA") + 1): ("date", "1")})
+    ck("ไฟล์ผลประจำวัน ชีต Draft มี dropdown Status CPA กับวันที่ Submit Date CPA ด้วย", dv_of(dw), {L(hdr.index("Status CPA") + 1): ("list", '"Cancel,Done,Reject,Remark"'), L(hdr.index("Submit Date CPA") + 1): ("date", "1")})
 
     print("\n━━ ⑦ง ใช้ Template เปล่าเป็น draftContract รอบแรก ━━")
     put(page, "#dropDraft", tp)

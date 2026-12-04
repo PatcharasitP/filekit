@@ -64,6 +64,7 @@ header p{margin:2px 0 0;color:var(--muted)}
 .note{font-size:14px;color:var(--muted);margin:6px 0 0}
 .note.warn{color:var(--red)}
 #notes .note{margin:12px 0 0}
+#notes .note.unused{background:#FFF7D6;color:#6B5200;border:1px solid #F0D98A;border-radius:8px;padding:8px 12px} /* คอลัมน์ที่ไม่ได้ใช้ (พี่ปอนด์ 05/12/2026) */
 
 /* แบ่งงาน */
 .people{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}

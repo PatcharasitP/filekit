@@ -15,7 +15,7 @@ export const COL = { key: "Contract Code", assign: "Assign", remark: "Remark CPA
 export const CARRY = [COL.assign, COL.dateAssign, COL.status, COL.submit];
 export const DROP = [COL.remark];
 // ตัวเลือก Status CPA กำหนดตายตัว (พี่ปอนด์ 04/12/2026) เพิ่มตัวเลือกแก้ที่นี่ที่เดียว ใช้ทั้ง template และไฟล์ผลประจำวัน
-export const STATUS_CPA = ["Back to Draft", "Cancel", "Done", "Reject", "Remark"]; // พี่ปอนด์ 04/12/2026
+export const STATUS_CPA = ["Cancel", "Done", "Reject", "Remark"]; // พี่ปอนด์ 04/12/2026 , เอา Back to Draft ออก 05/12/2026
 export const DRAFT_SHEET = "Draft";
 export const HISTORY_SHEET = "History";
 // ชีตชื่อเหล่านี้ถือเป็นประวัติ (LOG คือชื่อที่พี่ใช้เรียกตอนคุยงาน เผื่อทีมตั้งเองในไฟล์เก่า)
@@ -274,7 +274,7 @@ export const RULES = {
     { col: COL.assign, haveCol: true, type: "Text", ex: "Name" },
     { col: COL.dateAssign, haveCol: true, type: DATE_T, ex: "02/12/2026" },
     // พี่ปอนด์ 04/12/2026: Status CPA กับ Submit Date CPA กรอกคู่กันเสมอ มีช่องเดียวตีกลับ , Submit Date CPA ต้องเป็นวันที่
-    { col: COL.status, pair: COL.submit, type: `List (${STATUS_CPA.join(", ")}), fill with ${COL.submit}`, ex: STATUS_CPA[2] },
+    { col: COL.status, pair: COL.submit, type: `List (${STATUS_CPA.join(", ")}), fill with ${COL.submit}`, ex: "Done" },
     { col: COL.submit, date: true, dateMsg: `${COL.submit} ต้องเป็นวันที่ (dd/mm/yyyy) หรือเว้นว่าง`, type: `${DATE_T}, fill with ${COL.status}`, ex: "03/12/2026" },
   ],
 };
@@ -417,4 +417,10 @@ export function ceDate(v) {
   const out = new Date(v.getTime());
   out.setFullYear(v.getFullYear() - BE, v.getMonth(), v.getDate());
   return out;
+}
+
+/** คอลัมน์ของ draftContract ที่ไม่ติดไปชีต Draft ของไฟล์ผล (ไม่อยู่ใน taskList และไม่ใช่คอลัมน์ของทีม) เรียงตามไฟล์ หัวว่างไม่นับ
+ *  พี่ปอนด์ 05/12/2026: ไม่ตีกลับ ไม่เอามาชน แต่ขึ้นแถบเหลืองบอก คนใช้จะได้รู้ว่าข้อมูลคอลัมน์นั้นไม่ไปต่อ ไม่ใช่หายเงียบ */
+export function unusedColumns(p, header) {
+  return (header || []).filter((h) => !isBlank(h) && findCol(p.draftHeader, h) < 0).map((h) => String(h).trim());
 }

@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder, isoDate, ceDate, PENDING_HEAD } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder, isoDate, ceDate, PENDING_HEAD, unusedColumns } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { pivotXml, addTable, addPivot, tableOk, dateFormatId } from "./pivot.js";
 import { smartDecode } from "../src/thai.js";
@@ -237,6 +237,8 @@ function renderSummary() {
   const n = [];
   if (st.blankTaskKeys) n.push(el("p", { class: "note warn" }, `taskList มี ${fmt(st.blankTaskKeys)} แถวที่ Contract Code ว่าง นับเป็นงานใหม่`));
   if (findCol(S.src.draft.header, COL.assign) < 0) n.push(el("p", { class: "note warn" }, "ไฟล์ draftContract ไม่มีคอลัมน์ Assign ทุกงานจะนับว่ายังไม่มีคนรับ ตรวจว่าใส่ไฟล์ถูกช่อง"));
+  const un = unusedColumns(S.p, S.src.draft.header);
+  if (un.length) n.push(el("p", { class: "note unused" }, `คอลัมน์ที่ไม่ได้ใช้ ไม่ติดไปไฟล์ผล: ${un.join(", ")}`)); // พี่ปอนด์ 05/12/2026 แถบเหลือง
   $("#notes").replaceChildren(...n);
 }
 

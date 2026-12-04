@@ -189,6 +189,12 @@ run("isoDate ceDate", () => {
   ck("วันที่ ค.ศ. และค่าอื่นไม่แตะ", [ce(d(2026, 1, 1)), ce("x"), ce(null), ce(5)], [d(2026, 1, 1), "x", null, 5]);
 });
 
+run("unusedColumns คอลัมน์ของ draftContract ที่ไม่ติดไปไฟล์ผล (พี่ปอนด์ 05/12/2026 ขึ้นแถบเหลืองบอก)", () => {
+  const p = need("plan")({ task, draft, history: null, today: TODAY });
+  ck("คอลัมน์ที่ไม่อยู่ใน taskList และไม่ใช่คอลัมน์ของทีม เรียงตามไฟล์", need("unusedColumns")(p, DRAFT_HEAD), ["Task status", "Remark CPA"]);
+  ck("หัวว่างไม่นับ ชื่อต่างแค่ตัวพิมพ์หรือเว้นวรรคถือว่าใช้", need("unusedColumns")(p, ["contract  code", "", null, " ASSIGN ", "Task status"]), ["Task status"]);
+});
+
 console.log("\n━━ ④ แบ่งงานเฉลี่ยแบบสุ่ม ━━");
 run("assign", () => {
   const a = need("assign");
@@ -310,9 +316,9 @@ run("checkFile", () => {
   ck("มี Submit Date CPA แต่ไม่มีคอลัมน์ Status CPA = ขาดคอลัมน์ ตีกลับ", chk("draft", ["Contract Code", "Assign", "Date Assign", "Submit Date CPA"], [[code("A", 1), null, null, d(2026, 12, 2)]]).missing, ["Status CPA"]);
   const rs = need("rulesSheet")("draft");
   const rh = need("rulesSheet")("draft", ["Contract Code", "Start Date", "Head DQM Date", "Status CPA"]);
-  ck("ส่งหัวมา ไล่ทุกคอลัมน์ตามหัว เดาชนิดจากชื่อ (template)", rh.slice(1).map((r) => r.slice(0, 3)), [["Contract Code", "Yes", "Text"], ["Start Date", "No", "Date (dd/mm/yyyy)"], ["Head DQM Date", "No", "Text"], ["Status CPA", "No", "List (Back to Draft, Cancel, Done, Reject, Remark), fill with Submit Date CPA"]]);
+  ck("ส่งหัวมา ไล่ทุกคอลัมน์ตามหัว เดาชนิดจากชื่อ (template)", rh.slice(1).map((r) => r.slice(0, 3)), [["Contract Code", "Yes", "Text"], ["Start Date", "No", "Date (dd/mm/yyyy)"], ["Head DQM Date", "No", "Text"], ["Status CPA", "No", "List (Cancel, Done, Reject, Remark), fill with Submit Date CPA"]]);
   ck("ชีต How to fill หัวแบบ PV Desk (พี่ปอนด์ 04/12/2026)", rs[0], ["Column", "Required", "Type", "Example"]);
-  ck("ทุกคอลัมน์ของ draftContract บังคับกรอกแค่ Contract Code", rs.slice(1).map((r) => [r[0], r[1], r[2]]), [["Contract Code", "Yes", "Text"], ["Assign", "No", "Text"], ["Date Assign", "No", "Date (dd/mm/yyyy)"], ["Status CPA", "No", "List (Back to Draft, Cancel, Done, Reject, Remark), fill with Submit Date CPA"], ["Submit Date CPA", "No", "Date (dd/mm/yyyy), fill with Status CPA"]]);
+  ck("ทุกคอลัมน์ของ draftContract บังคับกรอกแค่ Contract Code", rs.slice(1).map((r) => [r[0], r[1], r[2]]), [["Contract Code", "Yes", "Text"], ["Assign", "No", "Text"], ["Date Assign", "No", "Date (dd/mm/yyyy)"], ["Status CPA", "No", "List (Cancel, Done, Reject, Remark), fill with Submit Date CPA"], ["Submit Date CPA", "No", "Date (dd/mm/yyyy), fill with Status CPA"]]);
   ck("ข้อความในชีตไม่มีโน้ตภายในหลุด", rs.flat().some((v) => /พี่ปอนด์/.test(String(v ?? ""))), false);
 });
 

@@ -16,7 +16,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "FK Sarabun","Leelawadee UI",Tahoma,system-ui,sans-serif}
-main{max-width:880px;margin:0 auto;padding:36px 16px 64px;display:flex;flex-direction:column;gap:16px}
+main{max-width:1360px;margin:0 auto;padding:36px 24px 64px;display:flex;flex-direction:column;gap:16px}
 
 header{margin-bottom:4px}
 header h1{font-size:28px;font-weight:700;margin:0;letter-spacing:0}
@@ -64,7 +64,8 @@ header p{margin:2px 0 0;color:var(--muted)}
 .note{font-size:14px;color:var(--muted);margin:6px 0 0}
 .note.warn{color:var(--red)}
 #notes .note{margin:12px 0 0}
-#notes .note.unused{background:#FFF7D6;color:#6B5200;border:1px solid #F0D98A;border-radius:8px;padding:8px 12px} /* คอลัมน์ที่ไม่ได้ใช้ (พี่ปอนด์ 05/12/2026) */
+.unused{margin:0 0 12px;background:#FFFAE6;color:#6B5200;border-radius:10px;padding:10px 14px;font-size:14px} /* คอลัมน์ที่ไม่ได้ใช้ เหลืองเรียบไม่มีขอบ (พี่ปอนด์ 05/12/2026) */
+.unused[hidden]{display:none}
 
 /* แบ่งงาน */
 .people{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
@@ -154,3 +155,9 @@ details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2
 .tbl.per td.days .dmore{border:0;background:none;padding:2px 4px;font:inherit;font-size:13px;color:var(--blue);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* มือถือ: คอลัมน์วันกว้างพอเห็นป้ายวันเต็ม ตารางเลื่อนซ้ายขวาได้ในกล่อง (กล่อง .wrap เลื่อนได้อยู่แล้ว) */
 @media (max-width:640px){.tbl.per td.days{min-width:300px}}
+/* หน้ากว้างขึ้น (พี่ปอนด์ 05/12/2026) ช่องพิมพ์ชื่อไม่ยืดตามหน้า อ่านง่ายเหมือนเดิม */
+.add{max-width:560px}
+/* ตารางแบ่งงานพับได้ กางแล้วเลื่อนในกล่อง หัวตารางค้างด้านบน */
+#tblBox{margin-top:14px}
+#tblBox[open]>.tblwrap{margin-top:10px;max-height:min(70vh,640px);overflow:auto}
+.tblwrap thead th{position:sticky;top:0;z-index:1;background:var(--soft);box-shadow:0 1px 0 var(--line)}

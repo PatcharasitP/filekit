@@ -60,11 +60,15 @@
       <button type="button" id="addName">เพิ่ม</button>
     </div>
     <div class="share" id="share"></div>
-    <div class="wrap"><table class="tbl" id="tbl"></table></div>
+    <details class="per" id="tblBox" hidden>
+      <summary><span class="gl">รายการงานที่แบ่ง</span><span class="cnt" id="tblCnt"></span></summary>
+      <div class="wrap tblwrap"><table class="tbl" id="tbl"></table></div>
+    </details>
   </section>
 
   <section class="card" id="s4" hidden>
     <div class="step"><b>04</b><h2>โหลดไฟล์</h2></div>
+    <p class="unused" id="unused" hidden></p>
     <button type="button" class="primary big" id="dl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="dlText">ดาวน์โหลด</span></button>
     <button type="button" class="ghost" id="img"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span id="imgText">ดาวน์โหลดรูป</span></button>
   </section>

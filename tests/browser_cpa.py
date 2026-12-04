@@ -129,8 +129,8 @@ with sync_playwright() as pw:
     ck("การ์ดไม่มีบรรทัดเล็กใต้ตัวเลข (พี่สั่งแยกเป็นการ์ด)", page.locator("#chips .chip .s").count(), 0)
     ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือนสีแดง (พี่ปอนด์ 04/12/2026)", (page.locator("details:not(.per)").count(), page.locator("#notes p.warn").count()), (0, 0))
     # พี่ปอนด์ 05/12/2026 คอลัมน์ที่ไม่ได้ใช้ขึ้นแถบเหลือง ไม่ตีกลับ ไม่หายเงียบ
-    ck("แถบเหลืองบอกคอลัมน์ draftContract ที่ไม่ติดไปไฟล์ผล", page.inner_text("#notes p.unused").strip() if page.locator("#notes p.unused").count() else None, "คอลัมน์ที่ไม่ได้ใช้ ไม่ติดไปไฟล์ผล: Reject reason, Task status, Remark CPA")
-    ck("แถบเป็นสีเหลือง", page.eval_on_selector("#notes p.unused", "e => getComputedStyle(e).backgroundColor") if page.locator("#notes p.unused").count() else None, "rgb(255, 247, 214)")
+    ck("แถบเหลืองบอกคอลัมน์ draftContract ที่ไม่ติดไปไฟล์ผล", page.inner_text("#s4 #unused").strip() if page.locator("#s4 #unused:visible").count() else None, "คอลัมน์ที่ไม่ได้ใช้: Reject reason, Task status, Remark CPA")
+    ck("แถบอยู่ขั้นโหลดไฟล์ เหลืองเรียบไม่มีขอบ (พี่ปอนด์ 05/12/2026)", page.eval_on_selector("#s4 #unused", "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopStyle]") if page.locator("#s4 #unused").count() else None, ["rgb(255, 250, 230)", "none"])
     names = page.locator("#people label").all_inner_texts()
     ck("รายชื่อจาก Assign เรียงตามจำนวน", [re.split(r"\d", n)[0].strip() for n in names], ["กิ๊ก", "ปีม", "น้อง"])
     ck("ค่าเริ่มต้นติ๊กทุกคน (พี่ปอนด์ 04/12/2026)", sorted(page.locator("#people input:checked").evaluate_all("els => els.map(e => e.value)")), sorted(["กิ๊ก", "ปีม", "น้อง"]))
@@ -162,7 +162,7 @@ with sync_playwright() as pw:
         c = next(x for x in t.split() if x.startswith("ZZX"))
         pick[c] = page.locator("#tbl tbody tr").nth(i).locator("select").input_value()
     ck("ปุ่มโหลดชื่อไฟล์วันนี้", page.inner_text("#dl"), "ดาวน์โหลดไฟล์ " + OUTNAME)
-    ck("ไม่มีคำอธิบายใต้ปุ่มโหลด (พี่ปอนด์ 04/12/2026)", page.locator("#s4 p").count(), 0)
+    ck("ไม่มีคำอธิบายใต้ปุ่มโหลด (พี่ปอนด์ 04/12/2026) ยกเว้นแถบคอลัมน์ที่ไม่ได้ใช้ (พี่ปอนด์ย้ายมา 05/12/2026)", page.locator("#s4 p:not(#unused)").count(), 0)
     page.screenshot(path=str(SHOTS / "cpa_round1.png"), full_page=True)
 
     name, out = download(page)
@@ -251,6 +251,7 @@ with sync_playwright() as pw:
     ck("ชีต Summary History เป็น PivotTable จริง 1 ตัว", len(_pd), 1)
     if _pd:
         _pt = _pd[0]; _cf = [f.name for f in _pt.cache.cacheFields]
+        ck("Summary History เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", _pt.pivotFields[_cf.index("Submit Date CPA")].sortType, "ascending")
         ck("PivotTable ที่สอง แถว Assign แล้ว Submit Date CPA กรอง Status CPA ดึงจาก tblHistory", ([_cf[f.x] for f in _pt.rowFields], [_cf[f.fld] for f in _pt.pageFields], _pt.cache.cacheSource.worksheetSource.name), (["Assign", "Submit Date CPA"], ["Status CPA"], "tblHistory"))
         _si = _pt.cache.cacheFields[_cf.index("Status CPA")].sharedItems
         _hidden = [i.h for i in _pt.pivotFields[_cf.index("Status CPA")].items if i.t in (None, "data")]
@@ -268,6 +269,7 @@ with sync_playwright() as pw:
         _st = _zf2.ZipFile(out).read("xl/styles.xml").decode()
         _fmt = dict((int(i), c) for i, c in _re2.findall(r'<numFmt numFmtId="(\d+)" formatCode="([^"]+)"', _st))
         _di = cf.index("Submit Date to Draft")
+        ck("Summary Draft เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", pt.pivotFields[_di].sortType, "ascending")
         ck("วันที่ใน PivotTable รูปแบบ dd/mm/yyyy (กติกาวันที่ของพี่ปอนด์)", (_fmt.get(pt.pivotFields[_di].numFmtId), _fmt.get(pt.cache.cacheFields[_di].numFmtId)), ("dd/mm/yyyy", "dd/mm/yyyy"))
         ck("PivotTable คำนวณใหม่เองตอนเปิดไฟล์ และดึงจาก Table tblDraft", (bool(pt.cache.refreshOnLoad), pt.cache.cacheSource.worksheetSource.name), (True, "tblDraft"))
         _rem = cf.index("Status CPA"); _it = pt.cache.cacheFields[_rem].sharedItems
@@ -377,6 +379,11 @@ with sync_playwright() as pw:
     put(page, "#dropDraft", DRAFTM)
     page.wait_for_selector("#s3:not([hidden])", timeout=10000)
     page.click("#s2 details.per > summary")
+    # จอกว้างโชว์ 6 วันก่อนพับ (พี่ปอนด์ 05/12/2026 หน้ากว้างขึ้น) แล้วข้อถัดไปวัดที่จอแคบ 3 วันแบบเดิม
+    _row = page.locator("#s2 table.per tbody tr", has=page.locator("td", has_text="ปีม")).first
+    _dn = len(_row.locator(".dchip").all_inner_texts())
+    ck("จอกว้างโชว์วันที่เข้า Draft ได้ถึง 6 วันก่อนพับ (ปีมมี 3 วันขึ้นไป)", (_dn > 3 or _row.locator("button.dmore").count() == 0, _dn <= 6), (True, True))
+    page.set_viewport_size({"width": 1000, "height": 900}); page.locator("#people input").first.click(); page.locator("#people input").first.click()
     _row = page.locator("#s2 table.per tbody tr", has=page.locator("td", has_text="ปีม")).first
     _n = int(_row.locator("td").nth(3).inner_text())
     _c0 = [" ".join(t.split()) for t in _row.locator(".dchip").all_inner_texts()]
@@ -399,6 +406,36 @@ with sync_playwright() as pw:
         d.value.save_as(SHOTS / "cpa_day_many.png")
         _ct = page.evaluate("() => window.__ct")
         ck("รูปมีหัว วันที่เข้า Draft และมีทุกวันของคนที่ค้างหลายวัน", ("วันที่เข้า Draft" in _ct, all(any(t.startswith(c.split()[0]) for t in _ct) for c in _c1)), (True, True))
+
+    print("\n━━ ⑥ง หน้ากว้างขึ้น และตารางแบ่งงานพับได้เมื่องานเยอะ (พี่ปอนด์ 05/12/2026) ━━")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.reload()
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+    put(page, "#dropTask", TASK)
+    put(page, "#dropDraft", DRAFT)
+    page.wait_for_selector("#s3:not([hidden])", timeout=10000)
+    _mw = page.evaluate("document.querySelector('main').getBoundingClientRect().width")
+    ck("จอ 1280 หน้ากว้างเกือบเต็มจอ (เดิม 880)", _mw >= 1200, True)
+    ck("ช่องเพิ่มชื่อคนไม่ยืดตามหน้า (ไม่เกิน 560 px)", page.evaluate("document.querySelector('.add').getBoundingClientRect().width") <= 560, True)
+    ck("งาน 4 แถว ตารางแบ่งงานกางไว้ บอกจำนวนงานที่หัวกล่อง", (page.evaluate("document.querySelector('#tblBox').open"), " ".join(page.inner_text("#tblBox > summary").split())), (True, "รายการงานที่แบ่ง 4 งาน"))
+    page.set_viewport_size({"width": 1920, "height": 1000})
+    _mw2 = page.evaluate("document.querySelector('main').getBoundingClientRect().width")
+    ck("จอ 1920 หน้ากว้าง 1360 ไม่ชิดขอบจอ", round(_mw2), 1360)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    # งานใหม่ 25 แถว (เกิน 20) พับไว้ก่อน
+    _rows = list(csv.reader(open(TASK, encoding="utf-8-sig")))
+    _h = _rows[0]; _sd = _h.index("Submit Date to Draft")
+    for n in range(1, 26):
+        r = [""] * len(_h); r[0] = code("P", n); r[_sd] = "2026-12-01"; _rows.append(r)
+    TASKB = TMP / "big" / "taskList.csv"; TASKB.parent.mkdir(exist_ok=True)
+    with open(TASKB, "w", newline="", encoding="utf-8-sig") as f: csv.writer(f).writerows(_rows)
+    put(page, "#dropTask", TASKB)
+    page.wait_for_function("() => document.querySelector('#tblCnt').textContent.includes('29')", timeout=10000)
+    ck("งานใหม่ 29 แถว ตารางแบ่งงานพับไว้ก่อน แต่บรรทัดแบ่งงานรายคนยังเห็น", (page.evaluate("document.querySelector('#tblBox').open"), page.is_visible("#share")), (False, True))
+    page.click("#tblBox > summary")
+    ck("กดแล้วกาง ตารางเลื่อนในกล่อง หัวตารางค้างด้านบน", (page.evaluate("document.querySelector('#tblBox').open"), page.evaluate("getComputedStyle(document.querySelector('#tbl thead th')).position"), page.evaluate("(() => { const w = document.querySelector('.tblwrap'); return w.scrollHeight > w.clientHeight; })()")), (True, "sticky", True))
+    page.locator("#people input").first.click(); page.locator("#people input").first.click()
+    ck("ติ๊กชื่อแล้ววาดตารางใหม่ ยังกางอยู่ตามที่กดเอง", page.evaluate("document.querySelector('#tblBox').open"), True)
 
     print("\n━━ ⑥ค taskList ปี พ.ศ. แบบไฟล์จริงจาก SMT (2569-12-02) แปลงเป็น ค.ศ. (พี่ปอนด์สั่ง 04/12/2026) ━━")
     _rb = list(csv.reader(open(TASK, encoding="utf-8-sig")))

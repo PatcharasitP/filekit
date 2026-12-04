@@ -145,7 +145,7 @@ function setupDrop(id, onFile) {
   const take = async (file) => {
     if (!file) return;
     box.classList.remove("done", "bad");
-    S.overrides = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวรอบก่อนไม่เกี่ยวกับไฟล์ใหม่ (เห็นจากภาพรอบสอง 03/12/2026 แถวขึ้น แก้ชื่อเอง ค้าง)
+    S.overrides = {}; S.tblOpen = undefined; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวรอบก่อนไม่เกี่ยวกับไฟล์ใหม่ (เห็นจากภาพรอบสอง 03/12/2026 แถวขึ้น แก้ชื่อเอง ค้าง)
     box.querySelector("[data-file]").textContent = "กำลังอ่าน " + file.name;
     try {
       await onFile(file);
@@ -237,14 +237,18 @@ function renderSummary() {
   const n = [];
   if (st.blankTaskKeys) n.push(el("p", { class: "note warn" }, `taskList มี ${fmt(st.blankTaskKeys)} แถวที่ Contract Code ว่าง นับเป็นงานใหม่`));
   if (findCol(S.src.draft.header, COL.assign) < 0) n.push(el("p", { class: "note warn" }, "ไฟล์ draftContract ไม่มีคอลัมน์ Assign ทุกงานจะนับว่ายังไม่มีคนรับ ตรวจว่าใส่ไฟล์ถูกช่อง"));
+  // คอลัมน์ที่ไม่ได้ใช้ อยู่ตรงขั้นโหลดไฟล์ ข้อความสั้น เหลืองเรียบ (พี่ปอนด์ 05/12/2026)
   const un = unusedColumns(S.p, S.src.draft.header);
-  if (un.length) n.push(el("p", { class: "note unused" }, `คอลัมน์ที่ไม่ได้ใช้ ไม่ติดไปไฟล์ผล: ${un.join(", ")}`)); // พี่ปอนด์ 05/12/2026 แถบเหลือง
+  $("#unused").hidden = !un.length;
+  $("#unused").textContent = un.length ? `คอลัมน์ที่ไม่ได้ใช้: ${un.join(", ")}` : ""; // แถบเหลือง
   $("#notes").replaceChildren(...n);
 }
 
 // ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป, คนในรายชื่อที่ยังไม่มีงานขึ้นเป็นศูนย์
 const PER_HEAD = ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"];
-const DAY_HEAD = "วันที่เข้า Draft", DAY_MAX = 3;   // มาจากคอลัมน์ Submit Date to Draft คือวันที่งานเข้ากล่อง Draft (พี่ปอนด์ถามคำ 04/12/2026 ฟ้าเสนอคำนี้)
+const DAY_HEAD = "วันที่เข้า Draft";
+// หน้ากว้างขึ้น (พี่ปอนด์ 05/12/2026) จอกว้างโชว์ 6 วันก่อนพับ จอแคบ 3 วันเหมือนเดิม
+const dayMax = () => (innerWidth >= 1100 ? 6 : 3);   // มาจากคอลัมน์ Submit Date to Draft คือวันที่งานเข้ากล่อง Draft (พี่ปอนด์ถามคำ 04/12/2026 ฟ้าเสนอคำนี้)
 function perTable(rep) {
   if (!rep.people.length) return null;
   const num = (v, cls) => el("td", { class: "num" + (v && cls ? " " + cls : "") }, fmt(v));
@@ -256,6 +260,7 @@ function perTable(rep) {
   const all = (S.dayAll ||= new Set());
   const chip = (x) => el("span", { class: "dchip" }, x.day ? dmy(x.day) : "ไม่มีวันที่เข้า Draft", " ", el("b", {}, `${fmt(x.n)} งาน`));
   const days = (o) => {
+    const DAY_MAX = dayMax();
     const ds = o.days || [], open = all.has(o.name), shown = open ? ds : ds.slice(0, DAY_MAX);
     const more = ds.length > DAY_MAX ? el("button", { type: "button", class: "dmore", "aria-expanded": String(open), onclick: () => { if (open) all.delete(o.name); else all.add(o.name); renderSummary(); } },
       open ? "ย่อ" : `+${fmt(ds.length - DAY_MAX)} วัน`) : null;
@@ -329,13 +334,19 @@ function renderShare() {
   box.replaceChildren(el("em", {}, `งานใหม่ ${fmt(rowsNew.length)} งาน แบ่งเป็น`), ...per.map(([n, c]) => el("span", {}, el("b", {}, n), ` ${fmt(c)} งาน`)));
 }
 
+const TBL_OPEN_MAX = 20;
 function renderTable() {
   const p = S.p;
   const keyCol = findCol(p.draftHeader, COL.key);
   const locCol = findCol(p.draftHeader, "Location Id");
   const show = p.draftRows.map((_, i) => i).filter((i) => p.status[i] === "new" || (i in S.overrides));
   const tbl = $("#tbl");
+  const box = $("#tblBox");
+  box.hidden = !show.length;
   if (!show.length) { tbl.replaceChildren(); return; }
+  // ตารางแบ่งงานพับได้ (พี่ปอนด์ 05/12/2026 งานหลายร้อยแถว) ไม่เกิน 20 แถวกางไว้ เกินนั้นพับไว้ก่อน ; ถ้าคนกดเองจำไว้
+  box.open = S.tblOpen ?? show.length <= TBL_OPEN_MAX;
+  $("#tblCnt").textContent = `${fmt(show.length)} งาน`;
   const { names } = people();
   const opts = (cur) => {
     const list = [...new Set([...chosen(), ...names, ...(cur ? [cur] : [])])];
@@ -653,6 +664,8 @@ const addName = () => {
   if (S.p) { renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload(); }
 };
 $("#addName").addEventListener("click", addName);
+// คนกดพับหรือกางตารางแบ่งงานเอง จำไว้ ไม่ให้วาดใหม่แล้วเด้งกลับ (พี่ปอนด์ 05/12/2026)
+$("#tblBox > summary").addEventListener("click", () => { S.tblOpen = !$("#tblBox").open; });
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 $("#dl").addEventListener("click", download);
 $("#tpl").addEventListener("click", downloadTemplate);

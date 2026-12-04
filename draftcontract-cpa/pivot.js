@@ -125,7 +125,7 @@ export function pivotXml(spec) {
       const keys = [...it.keys, ...(it.blank ? [null] : [])];
       const items = keys.map((k, x) => `<item x="${x}"${isPage && !page.keep(k) ? ' h="1"' : ""}/>`).join("");
       // ตัวกรองแบบเอาทุกค่ายกเว้นช่องว่าง ต้องนับค่าใหม่ที่ทีมเติมทีหลังด้วย (Cancel ที่ไม่เคยมีในไฟล์) ไม่งั้น Excel ไม่นับ (เจอจาก Excel จริง 05/12/2026)
-      return `<pivotField axis="${isPage ? "axisPage" : "axisRow"}"${isPage ? ' multipleItemSelectionAllowed="1"' : ""}${isPage && !page.keep(null) ? ' includeNewItemsInFilter="1"' : ""}${dateCols.has(c) ? ` numFmtId="${dateFmt}"` : ""} showAll="0"><items count="${n + 1}">${items}<item t="default"/></items></pivotField>`;
+      return `<pivotField axis="${isPage ? "axisPage" : "axisRow"}"${isPage ? ' multipleItemSelectionAllowed="1"' : ""}${isPage && !page.keep(null) ? ' includeNewItemsInFilter="1"' : ""}${dateCols.has(c) ? ` numFmtId="${dateFmt}"` : ""}${dateCols.has(c) && !isPage ? ' sortType="ascending"' : ""} showAll="0"><items count="${n + 1}">${items}<item t="default"/></items></pivotField>`;
     }
     return c === dataCol ? '<pivotField dataField="1" showAll="0"/>' : '<pivotField showAll="0"/>';
   });

@@ -11,9 +11,11 @@ import { normKey, isBlank } from "../src/lookupkit.js";
 
 export const COL = { key: "Contract Code", assign: "Assign", remark: "Remark CPA", dateAssign: "Date Assign", moved: "Moved Out Date", round: "Moved Out Round", status: "Status CPA", submit: "Submit Date CPA" };
 // คอลัมน์ที่ดึงจาก draftContract มาต่อท้าย taskList (Status CPA กับ Submit Date CPA เพิ่ม 04/12/2026 ไฟล์จริงมีค่าแล้ว ไม่ดึงมาจะหายรอบถัดไป)
-export const CARRY = [COL.assign, COL.remark, COL.dateAssign, COL.status, COL.submit];
+// Remark CPA เอาออกจากทุกไฟล์ (พี่ปอนด์สั่ง 04/12/2026) งานที่ทำแล้วดูจาก Status CPA แทน ; ไฟล์รุ่นเก่าที่ยังมีคอลัมน์นี้อ่านได้แต่ไม่ส่งต่อ
+export const CARRY = [COL.assign, COL.dateAssign, COL.status, COL.submit];
+export const DROP = [COL.remark];
 // ตัวเลือก Status CPA กำหนดตายตัว (พี่ปอนด์ 04/12/2026) เพิ่มตัวเลือกแก้ที่นี่ที่เดียว ใช้ทั้ง template และไฟล์ผลประจำวัน
-export const STATUS_CPA = ["Done", "Reject", "Remark"];
+export const STATUS_CPA = ["Back to Draft", "Cancel", "Done", "Reject", "Remark"]; // พี่ปอนด์ 04/12/2026
 export const DRAFT_SHEET = "Draft";
 export const HISTORY_SHEET = "History";
 // ชีตชื่อเหล่านี้ถือเป็นประวัติ (LOG คือชื่อที่พี่ใช้เรียกตอนคุยงาน เผื่อทีมตั้งเองในไฟล์เก่า)
@@ -86,7 +88,7 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
 
   const draftHeader = [...task.header, ...CARRY];
   const base = task.header.length;
-  const ix = { assign: base, remark: base + 1, dateAssign: base + 2 };
+  const ix = { assign: base, dateAssign: base + 1, status: base + 2 };
   const status = [];
   const toAssign = [];
   let returned = 0; // รหัสที่เคยออกไปอยู่ History แล้ววันนี้กลับมาอยู่ใน taskList = ถูก Reject กลับมา
@@ -115,7 +117,8 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
   const addHead = (h) => { if (findCol(historyHeader, h) < 0) historyHeader.push(h); };
   const ordered = [...srcs].sort((x, y) => y.rank - x.rank); // History เดิมก่อน แล้ว Draft เดิม เรียงตามเวลา
   const tail = (h) => findCol([COL.moved, COL.round], h) >= 0; // สองคอลัมน์นี้ต่อท้ายสุดเสมอ คอลัมน์ใหม่ของรอบหลังแทรกก่อนหน้า
-  for (const src of ordered) src.s.header.filter((h) => !tail(h)).forEach(addHead);
+  const dropped = (h) => findCol(DROP, h) >= 0;
+  for (const src of ordered) src.s.header.filter((h) => !tail(h) && !dropped(h)).forEach(addHead);
   addHead(COL.moved);
   addHead(COL.round);
   const movedCol = findCol(historyHeader, COL.moved), roundCol = findCol(historyHeader, COL.round), hKey = findCol(historyHeader, COL.key);
@@ -179,14 +182,14 @@ export function assign(p, people, seed) {
   order.forEach((ri, n) => {
     const name = who[n % who.length];
     rows[ri][ix.assign] = name;
-    rows[ri][ix.dateAssign] = p.today; // Remark CPA ไม่แตะ งานเก่าที่มี Remark อยู่แล้วต้องไม่หาย (งานใหม่ว่างอยู่แล้ว)
+    rows[ri][ix.dateAssign] = p.today; // Status CPA ไม่แตะ งานเก่าที่มีสถานะอยู่แล้วต้องไม่หาย (งานใหม่ว่างอยู่แล้ว)
     perPerson[name] = (perPerson[name] || 0) + 1;
     byRow[ri] = name;
   });
   return { rows, perPerson, byRow };
 }
 
-/** แก้ชื่อคนรายแถวจากหน้าเว็บ overrides = { ลำดับแถว: ชื่อ หรือ "" } ชื่อ = ได้ Assign และ Date Assign วันนี้ ล้าง Remark ;
+/** แก้ชื่อคนรายแถวจากหน้าเว็บ overrides = { ลำดับแถว: ชื่อ หรือ "" } ชื่อ = ได้ Assign และ Date Assign วันนี้ Status CPA ไม่แตะ ;
  *  "" = ว่างทั้ง Assign และ Date Assign ; คืนผลใหม่ ไม่แก้ผลเดิม */
 export function override(p, res, overrides) {
   const rows = res.rows.map((r) => [...r]);
@@ -197,7 +200,6 @@ export function override(p, res, overrides) {
     const name = String(v ?? "").trim();
     if (rows[ri][ix.assign] === (name || null)) continue;
     rows[ri][ix.assign] = name || null;
-    rows[ri][ix.remark] = null;
     rows[ri][ix.dateAssign] = name ? p.today : null;
   }
   const perPerson = {};
@@ -206,16 +208,17 @@ export function override(p, res, overrides) {
   return { rows, perPerson };
 }
 
-/* ชีต Summary (พี่ปอนด์ขอ 03/12/2026 วาดในกระดาษ): งานที่ Remark CPA ยังว่าง = ยังไม่ทำ แยกตามคนรับ แล้วแยกตาม Submit Date to Draft
-   เป็นค่าคงที่ ไม่ใช่ PivotTable ของ Excel ; ตารางรายคนว่าทำเสร็จวันไหน รอทีมแยก Remark CPA เป็น 2 คอลัมน์ก่อน (พี่บอกยังไม่ต้องทำ) */
+/* ชีต Summary (พี่ปอนด์ขอ 03/12/2026 วาดในกระดาษ): งานที่ Status CPA ยังว่าง = ยังไม่ทำ แยกตามคนรับ แล้วแยกตาม Submit Date to Draft
+   (เดิมดู Remark CPA ว่าง พี่ปอนด์สั่งเอา Remark CPA ออก 04/12/2026) */
 export const SUMMARY_DATE = "Submit Date to Draft";
+export const PENDING_HEAD = "ยังไม่ทำ (Status CPA ว่าง)";
 const NO_DATE = "(ไม่มีวันที่)";
 const NO_ONE = "(ยังไม่มีคนรับ)";
 export function summary(p, rows) {
   const H = p.draftHeader;
   const dc = findCol(H, SUMMARY_DATE);
   if (dc < 0) throw new Error(`ไม่พบคอลัมน์ "${SUMMARY_DATE}" ใน taskList จึงทำชีต Summary ไม่ได้`);
-  const ac = findCol(H, COL.assign), rc = findCol(H, COL.remark);
+  const ac = findCol(H, COL.assign), rc = findCol(H, COL.status);
   const by = new Map();
   for (const r of rows) {
     if (rc >= 0 && !isBlank(r[rc])) continue;
@@ -245,13 +248,13 @@ export function summary(p, rows) {
   }
   boldRows.push(out.length);
   out.push(["รวม", total]);
-  return { header: ["Assign / " + SUMMARY_DATE, "ยังไม่ทำ (Remark CPA ว่าง)"], rows: out, boldRows };
+  return { header: ["Assign / " + SUMMARY_DATE, PENDING_HEAD], rows: out, boldRows };
 }
 
 /* ตรวจไฟล์ก่อนชน (พี่ปอนด์ 04/12/2026 แบบ PV Desk): ผิดแม้แถวเดียว ตีกลับทั้งไฟล์ ไม่ชน ไม่ให้โหลดผล
    ตรวจเฉพาะจุดที่ทำให้ผลผิดจริง ไฟล์จริงของทีมมีข้อความในช่องวันที่ เช่น Backlog ใน Date Assign จึงไม่บังคับช่องที่ระบบแค่ส่งต่อ
    col = ชื่อคอลัมน์ , haveCol = ต้องมีคอลัมน์ , need = ต้องมีค่า , unique = ห้ามซ้ำ , date = เป็นวันที่หรือว่าง , note = กติกาที่เขียนในชีตกติกา */
-// กติกาไฟล์ (พี่ปอนด์ 04/12/2026): บังคับกรอกแค่ Contract Code , draftContract ต้องมีคอลัมน์ Assign Remark CPA Date Assign (ค่าว่างได้)
+// กติกาไฟล์ (พี่ปอนด์ 04/12/2026): บังคับกรอกแค่ Contract Code , draftContract ต้องมีคอลัมน์ Assign Date Assign (ค่าว่างได้)
 // type กับ ex ใช้ทำชีต How to fill แบบ Template ของ PV Desk (Column, Required, Type, Example) ข้อความในชีตเป็นอังกฤษตามแบบนั้น
 const DATE_T = "Date (dd/mm/yyyy)";
 // คอลัมน์ของ taskList ที่โหลดจาก SMT ตามลำดับในไฟล์จริง (เทียบหัวไฟล์จริง 04/12/2026) ใช้ทำ Template ให้หน้าตาเหมือนไฟล์ผล
@@ -269,10 +272,10 @@ export const RULES = {
   draft: [
     { col: COL.key, haveCol: true, need: true, type: "Text", ex: "ABC0001-2026-C001-001" },
     { col: COL.assign, haveCol: true, type: "Text", ex: "Name" },
-    { col: COL.remark, haveCol: true, type: "Text", ex: null }, // ว่าง = งานยังไม่ทำ
     { col: COL.dateAssign, haveCol: true, type: DATE_T, ex: "02/12/2026" },
-    { col: COL.status, type: `List (${STATUS_CPA.join(", ")})`, ex: STATUS_CPA[0] },
-    { col: COL.submit, type: DATE_T, ex: "03/12/2026" },
+    // พี่ปอนด์ 04/12/2026: Status CPA กับ Submit Date CPA กรอกคู่กันเสมอ มีช่องเดียวตีกลับ , Submit Date CPA ต้องเป็นวันที่
+    { col: COL.status, pair: COL.submit, type: `List (${STATUS_CPA.join(", ")}), fill with ${COL.submit}`, ex: STATUS_CPA[2] },
+    { col: COL.submit, date: true, dateMsg: `${COL.submit} ต้องเป็นวันที่ (dd/mm/yyyy) หรือเว้นว่าง`, type: `${DATE_T}, fill with ${COL.status}`, ex: "03/12/2026" },
   ],
 };
 
@@ -297,7 +300,16 @@ export function checkFile(kind, header, rows, rowNos = null) {
           else first.set(k, at);
         }
         if (r.date && !(v instanceof Date && !Number.isNaN(v.getTime())))
-          errors.push({ row: at, col: r.col, value: String(v), msg: `${r.col} ต้องเป็นวันที่ เช่น 2026-12-02 หรือเว้นว่าง` });
+          errors.push({ row: at, col: r.col, value: String(v), msg: r.dateMsg || `${r.col} ต้องเป็นวันที่ เช่น 2026-12-02 หรือเว้นว่าง` });
+      });
+    }
+    for (const r of rules.filter((x) => x.pair)) {
+      const a = findCol(header, r.col), b = findCol(header, r.pair);
+      if (a < 0 || b < 0) continue; // ไฟล์รุ่นเก่าไม่มีสองคอลัมน์นี้ ไม่ตรวจคู่
+      rows.forEach((row, i) => {
+        if (isBlank(row[a]) === isBlank(row[b])) return;
+        const at = rowNos ? rowNos[i] : i + 2;
+        errors.push({ row: at, col: isBlank(row[a]) ? r.col : r.pair, value: "", msg: `${r.col} กับ ${r.pair} ต้องกรอกทั้งคู่ หรือเว้นว่างทั้งคู่` });
       });
     }
   }
@@ -324,13 +336,13 @@ const pad2 = (n) => String(n).padStart(2, "0");
 export const outName = (d) => `draftContract ${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
 
 /* ข้อมูลรูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เก็บรูปวันที่ชนไฟล์) ตัวเลขชุดเดียวกับการ์ดบนหน้าเว็บ
-   people = คนที่มีชื่อใน Assign ของไฟล์ผล: งานใหม่วันนี้ , งานทั้งหมด , ยังไม่ทำ (Remark CPA ว่าง) */
+   people = คนที่มีชื่อใน Assign ของไฟล์ผล: งานใหม่วันนี้ , งานทั้งหมด , ยังไม่ทำ (Status CPA ว่าง) */
 /* names = รายชื่อในขั้นแบ่งงาน (ไม่บังคับ) คนในรายชื่อที่ไม่มีงานเลยขึ้นเป็นแถวศูนย์ท้ายตาราง
    พี่ปอนด์ 04/12/2026 "งานรายคนควรขึ้น 10" รายชื่อ 10 คน แต่คน 0 งานหายจากงานรายคน */
 export function dayReport(p, rows, names = []) {
   const { ix } = p;
   const blank = (v) => v == null || String(v).trim() === "";
-  const pending = rows.filter((r) => blank(r[ix.remark])).length;
+  const pending = rows.filter((r) => blank(r[ix.status])).length;
   // งานค้างแยกวันส่ง Draft ต่อคน (ฟ้าเสนอ 04/12/2026): หน้าเว็บกดชื่อกางดู รูปบอกแค่ค้างเก่าสุด รายละเอียดเต็มอยู่ใน PivotTable
   const dc = findCol(p.draftHeader, SUMMARY_DATE);
   const dayOf = (v) => (v instanceof Date && !Number.isNaN(v.getTime()) ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : null);
@@ -341,7 +353,7 @@ export function dayReport(p, rows, names = []) {
     const o = per.get(name) || { name, new: 0, total: 0, pending: 0, byDay: new Map() };
     o.total++;
     if (p.status[i] === "new") o.new++;
-    if (blank(r[ix.remark])) {
+    if (blank(r[ix.status])) {
       o.pending++;
       const day = dc >= 0 ? dayOf(r[dc]) : null;
       const k = day ? day.getTime() : Infinity;
@@ -377,3 +389,26 @@ export function templateOrder(header) {
   return [...first, ...header.map((_, i) => i).filter((i) => !taken.has(i)), ...last];
 }
 export const reorder = (header, rows, order) => ({ header: order.map((i) => header[i]), rows: rows.map((r) => order.map((i) => (r[i] === undefined ? null : r[i]))) });
+
+/* ปี พ.ศ. ในไฟล์ (พี่ปอนด์สั่ง 04/12/2026): taskList จาก SMT เขียนวันที่เป็น 2569-12-02 ทั้งไฟล์ ทีมกำลังให้ SMT แก้เป็น ค.ศ.
+   ปีเกิน 2400 = พ.ศ. ลบ 543 ; ปี ค.ศ. คงเดิม รุ่นหน้าที่เป็น ค.ศ. จึงใช้ได้เลย
+   ‼️ ข้อความต้องลบปีก่อนสร้างวันที่ 2567-02-29 ถ้าสร้างเป็นปี 2567 ก่อน JS เลื่อนไป 1 มี.ค. เพราะ ค.ศ. 2567 ไม่ใช่ปีอธิกสุรทิน */
+const BE_FROM = 2400, BE = 543;
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** ข้อความ yyyy-mm-dd เป็นวันที่เที่ยงคืนเวลาท้องถิ่น ปี พ.ศ. แปลงเป็น ค.ศ. ; ไม่ใช่รูปนี้หรือวันไม่มีจริง = null */
+export function isoDate(text) {
+  const m = ISO_DAY.exec(String(text ?? "").trim());
+  if (!m) return null;
+  let y = +m[1];
+  const mo = +m[2], dd = +m[3];
+  if (y > BE_FROM) y -= BE;
+  const v = new Date(y, mo - 1, dd);
+  return v.getFullYear() === y && v.getMonth() === mo - 1 && v.getDate() === dd ? v : null;
+}
+/** วันที่ที่อ่านจาก xlsx ปีเกิน 2400 ลบ 543 เวลาคงเดิม ค่าอื่นคืนตามเดิม */
+export function ceDate(v) {
+  if (!(v instanceof Date) || Number.isNaN(v.getTime()) || v.getFullYear() <= BE_FROM) return v;
+  const out = new Date(v.getTime());
+  out.setFullYear(v.getFullYear() - BE, v.getMonth(), v.getDate());
+  return out;
+}

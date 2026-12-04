@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder, isoDate, ceDate, PENDING_HEAD } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { pivotXml, addTable, addPivot, tableOk, dateFormatId } from "./pivot.js";
 import { smartDecode } from "../src/thai.js";
@@ -26,7 +26,6 @@ const S = { task: null, draftSheets: null, p: null, seed: (Date.now() % 1e9) | 0
 // S.sel = ชื่อที่ติ๊กในรอบนี้ ; null = ติ๊กทุกคน (ค่าเริ่มต้นทุกครั้งที่ใส่ไฟล์ พี่ปอนด์ 04/12/2026) ไม่จำข้ามวัน กันคนที่ลาเมื่อวานหลุดจากการแบ่งวันนี้
 
 /* ── อ่านไฟล์ ─────────────────────────────────────────────── */
-const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NUM = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
 /* ‼️ CSV ของ SMT เขียนวันที่เป็น 2026-03-01 ถ้าให้ SheetJS แปลงเอง ได้เที่ยงคืน UTC ซึ่งในไทยคือ 07:00
    ลงไฟล์แล้ว Excel โชว์เวลาติดมา และเครื่องที่อยู่โซนติดลบได้วันก่อนหน้า (ลองใน node 03/12/2026) จึงอ่านเป็นข้อความแล้วแปลงเอง */
@@ -34,8 +33,8 @@ function cellFromCsv(v) {
   if (typeof v !== "string") return v;
   const t = v.trim();
   if (t === "") return null;
-  const m = ISO.exec(t);
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  const day = isoDate(t); // ปี พ.ศ. แปลงเป็น ค.ศ. ในตัว (พี่ปอนด์สั่ง 04/12/2026)
+  if (day) return day;
   if (NUM.test(t)) return Number(t);
   return v;
 }
@@ -53,7 +52,7 @@ function sheetTable(ws, csv) {
   const header = keep.map((i) => header0[i]);
   const rows = [], rowNos = [];
   aoa.slice(hi + 1).forEach((r, i) => {
-    const out = keep.map((k) => (r || [])[k]).map((v) => (v === undefined ? null : csv ? cellFromCsv(v) : v));
+    const out = keep.map((k) => (r || [])[k]).map((v) => (v === undefined ? null : csv ? cellFromCsv(v) : ceDate(v)));   // xlsx ที่ปีเป็น พ.ศ. ก็แปลงด้วย
     while (out.length < header.length) out.push(null);
     if (!out.some((v) => v != null && String(v).trim() !== "")) return;
     rows.push(out);
@@ -229,7 +228,7 @@ function renderSummary() {
   const group = (label, ...cs) => el("div", { class: cs.length === 1 ? "group solo" : "group" }, el("div", { class: "gl" }, label), el("div", { class: "chips" }, ...cs));
   $("#chips").replaceChildren(
     group("งาน",
-      ...CARDS.map(([k, l, cls]) => chip(cls, rep.cards[k], l))), // เรียงตามที่พี่ปอนด์ขอ 04/12/2026 ; ทำแล้ว = Remark CPA มีค่า
+      ...CARDS.map(([k, l, cls]) => chip(cls, rep.cards[k], l))), // เรียงตามที่พี่ปอนด์ขอ 04/12/2026 ; ทำแล้ว = Status CPA มีค่า
     group("ประวัติ",
       chip("", rep.history, "แถวใน History")),
     perTable(rep),
@@ -460,12 +459,12 @@ function saveBytes(u8, name) {
 
 // ช่องที่มีแต่ช่องว่างเขียนเป็นช่องว่างจริง หน้าเว็บนับว่ายังไม่ทำ แต่ PivotTable ของ Excel นับว่ามีค่า (เจอจาก Excel จริง 04/12/2026)
 const clean = (rows) => rows.map((r) => r.map((v) => (typeof v === "string" && v.trim() === "" ? null : v)));
-const SUM_HEAD = ["Assign / Submit Date to Draft", "ยังไม่ทำ (Remark CPA ว่าง)"];
+const SUM_HEAD = ["Assign / Submit Date to Draft", PENDING_HEAD];
 
 /* ชีต Summary เป็น PivotTable จริง (พี่ปอนด์ 04/12/2026) จาก Excel Table tblDraft ของชีต Draft: แถว Assign แล้ว Submit Date to Draft
-   ตัวกรอง Remark CPA ติ๊กเฉพาะช่องว่าง นับ Contract Code ; ค่าที่เห็นในเซลล์เขียนไว้ก่อนตามรูปของ PivotTable Excel คำนวณทับเองตอนเปิด */
+   ตัวกรอง Status CPA ติ๊กเฉพาะช่องว่าง (เดิม Remark CPA เอาออกแล้ว 04/12/2026) นับ Contract Code ; ค่าที่เห็นในเซลล์เขียนไว้ก่อนตามรูปของ PivotTable Excel คำนวณทับเองตอนเปิด */
 async function addSummaryPivot(u8, { header, rows, sheetNo, lines }) {
-  const k = findCol(header, COL.key), a = findCol(header, COL.assign), r = findCol(header, COL.remark), d = findCol(header, "Submit Date to Draft");
+  const k = findCol(header, COL.key), a = findCol(header, COL.assign), r = findCol(header, COL.status), d = findCol(header, "Submit Date to Draft");
   if ([k, a, r, d].some((i) => i < 0)) return u8;
   const zip = await JSZip.loadAsync(u8);
   const table = tableOk(header);
@@ -477,7 +476,7 @@ async function addSummaryPivot(u8, { header, rows, sheetNo, lines }) {
 }
 const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 function summarySheet(sm) {
-  const ws = XLSX.utils.aoa_to_sheet([["Remark CPA", "(blank)"], [], SUM_HEAD, ...(sm ? sm.rows : [])], { cellDates: true, dateNF: "dd/mm/yyyy" });
+  const ws = XLSX.utils.aoa_to_sheet([[COL.status, "(blank)"], [], SUM_HEAD, ...(sm ? sm.rows : [])], { cellDates: true, dateNF: "dd/mm/yyyy" });
   ws["!cols"] = [{ wch: 34 }, { wch: 26 }];
   return ws;
 }
@@ -612,8 +611,8 @@ setupDrop("#dropTask", async (f) => {
   if (!sheets.length) throw new Error(`${f.name} ไม่มีข้อมูล`);
   const t = sheets[0];
   S.task = null;
-  if (findCol(t.header, COL.assign) >= 0 || findCol(t.header, COL.remark) >= 0)
-    throw new Error("ไฟล์ช่อง taskList มีคอลัมน์ Assign หรือ Remark CPA อยู่แล้ว น่าจะใส่ไฟล์ draftContract สลับช่อง ช่องซ้ายต้องเป็นไฟล์ที่โหลดจาก SMT");
+  if (findCol(t.header, COL.assign) >= 0 || findCol(t.header, COL.status) >= 0)
+    throw new Error("ไฟล์ช่อง taskList มีคอลัมน์ Assign หรือ Status CPA อยู่แล้ว น่าจะใส่ไฟล์ draftContract สลับช่อง ช่องซ้ายต้องเป็นไฟล์ที่โหลดจาก SMT");
   const c = checkFile("task", t.header, t.rows, t.rowNos);
   if (c.missing.length || c.errors.length) throw new Rejected("task", f.name, t, c);
   S.task = t;

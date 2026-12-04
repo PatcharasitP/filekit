@@ -215,13 +215,22 @@ export const PENDING_HEAD = "ยังไม่ทำ (Status CPA ว่าง)"
 const NO_DATE = "(ไม่มีวันที่)";
 const NO_ONE = "(ยังไม่มีคนรับ)";
 export function summary(p, rows) {
-  const H = p.draftHeader;
-  const dc = findCol(H, SUMMARY_DATE);
-  if (dc < 0) throw new Error(`ไม่พบคอลัมน์ "${SUMMARY_DATE}" ใน taskList จึงทำชีต Summary ไม่ได้`);
+  return tally(p.draftHeader, rows, SUMMARY_DATE, false, `ไม่พบคอลัมน์ "${SUMMARY_DATE}" ใน taskList จึงทำชีต ${SUMMARY_SHEETS.pending} ไม่ได้`);
+}
+/* ชีตสรุปที่สองจาก History (พี่ปอนด์ 05/12/2026): งานที่ทำแล้ว = Status CPA มีค่า แยกคนแล้วแยกตาม Submit Date CPA */
+export const DONE_HEAD = "ทำแล้ว (Status CPA มีค่า)";
+export const SUMMARY_SHEETS = { pending: "Summary Draft", done: "Summary History" }; // ชื่อชีตที่บอกว่าสรุปอะไร (พี่ปอนด์ให้ฟ้าตั้ง 05/12/2026)
+export function summaryDone(p) {
+  return tally(p.historyHeader, p.historyRows, COL.submit, true, `ไม่พบคอลัมน์ "${COL.submit}" ใน History จึงทำชีต ${SUMMARY_SHEETS.done} ไม่ได้`);
+}
+function tally(H, rows, dateName, done, missMsg) {
+  const dc = findCol(H, dateName);
+  if (dc < 0) throw new Error(missMsg);
   const ac = findCol(H, COL.assign), rc = findCol(H, COL.status);
+  if (done && rc < 0) throw new Error(missMsg);
   const by = new Map();
   for (const r of rows) {
-    if (rc >= 0 && !isBlank(r[rc])) continue;
+    if (rc >= 0 && isBlank(r[rc]) === done) continue; // ค้าง = เอาแถวที่ว่าง , ทำแล้ว = เอาแถวที่มีค่า
     const who = ac >= 0 && !isBlank(r[ac]) ? String(r[ac]).trim() : NO_ONE;
     const v = r[dc];
     const day = v instanceof Date && !Number.isNaN(v.getTime()) ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : (isBlank(v) ? null : v);
@@ -248,7 +257,7 @@ export function summary(p, rows) {
   }
   boldRows.push(out.length);
   out.push(["รวม", total]);
-  return { header: ["Assign / " + SUMMARY_DATE, PENDING_HEAD], rows: out, boldRows };
+  return { header: ["Assign / " + dateName, done ? DONE_HEAD : PENDING_HEAD], rows: out, boldRows };
 }
 
 /* ตรวจไฟล์ก่อนชน (พี่ปอนด์ 04/12/2026 แบบ PV Desk): ผิดแม้แถวเดียว ตีกลับทั้งไฟล์ ไม่ชน ไม่ให้โหลดผล
@@ -388,9 +397,13 @@ export function dayReport(p, rows, names = []) {
 
 /* ลำดับคอลัมน์แบบ Template (พี่ปอนด์ 04/12/2026): Contract Code กับ 5 คอลัมน์ของทีมนำหน้า แล้วต่อคอลัมน์ที่เหลือตามลำดับเดิม
    Moved Out Date กับ Moved Out Round อยู่ท้ายสุดเสมอ ; คืนลำดับเลขคอลัมน์เดิม ใช้ตอนเขียนไฟล์ ตัวอ่านหาคอลัมน์ตามชื่อจึงไม่กระทบ */
+/* ลำดับคอลัมน์ของไฟล์ผลและ Template (พี่ปอนด์สั่ง 05/12/2026): หกคอลัมน์นี้นำหน้า ต่อคอลัมน์อื่นตามลำดับเดิม Date Assign ท้ายสุด
+   History มี Moved Out Date กับ Moved Out Round ต่อหลัง Date Assign อีกที ; ตัวอ่านหาคอลัมน์ตามชื่อ ลำดับไม่มีผลกับการชน */
+export const FRONT_COLUMNS = [COL.key, COL.assign, "Submit Date to Draft", "Rejected Reason", COL.status, COL.submit];
+export const TEMPLATE_HEAD = [...FRONT_COLUMNS, ...TASK_COLUMNS.filter((c) => !FRONT_COLUMNS.includes(c)), COL.dateAssign];
 export function templateOrder(header) {
-  const first = [COL.key, ...CARRY].map((c) => findCol(header, c)).filter((i) => i >= 0);
-  const last = [COL.moved, COL.round].map((c) => findCol(header, c)).filter((i) => i >= 0);
+  const first = FRONT_COLUMNS.map((c) => findCol(header, c)).filter((i) => i >= 0);
+  const last = [COL.dateAssign, COL.moved, COL.round].map((c) => findCol(header, c)).filter((i) => i >= 0);
   const taken = new Set([...first, ...last]);
   return [...first, ...header.map((_, i) => i).filter((i) => !taken.has(i)), ...last];
 }

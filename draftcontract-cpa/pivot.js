@@ -105,7 +105,11 @@ export function pivotXml(spec) {
   for (const c of [...rowCols, ...(page ? [page.col] : [])]) used.set(c, axisItems(rows, c, dateCols.has(c)));
   // ตัวกรองที่ติ๊กช่องว่าง ต้องมีรายการช่องว่างเสมอแม้ไม่มีแถวว่าง (วันที่ทำครบทุกงาน) ไม่งั้นทุกรายการถูกซ่อน
   // Excel ห้ามซ่อนหมดจึงโชว์ทุกแถวแทน ยอดงานค้างกลายเป็นยอดทั้งหมด (เจอจาก Excel จริง 04/12/2026)
-  if (page && page.keep(null)) { const it = used.get(page.col); if (!it.blank) { it.blank = true; it.at.set(null, it.keys.length); } }
+  // ตัวกรองแบบเอาเฉพาะที่มีค่า (สรุป History 05/12/2026) ก็ใส่รายการช่องว่างไว้ซ่อนล่วงหน้า แถวว่างที่ทีมเพิ่มทีหลังจะไม่หลุดเข้ายอด
+  // page.seed = ค่าที่ใส่ในตัวกรองล่วงหน้าแม้ไม่มีในข้อมูล (Status CPA ทั้งรายการ) Template ว่างจะได้มีรายการที่ติ๊กไว้ ไม่งั้นมีแค่ช่องว่างที่ซ่อน
+  // Excel ห้ามซ่อนทุกรายการจึงนับแถวว่างด้วย (เจอจาก Excel จริง 05/12/2026) ; ช่องว่างต้องอยู่ท้ายสุดเสมอ จึงเลื่อนเลขช่องว่างตาม
+  if (page && page.seed) { const it = used.get(page.col); for (const k of page.seed) { const f = fold(k, false); if (!it.at.has(f)) { it.keys.push(k); it.at.set(f, it.keys.length - 1); } } if (it.blank) it.at.set(null, it.keys.length); }
+  if (page) { const it = used.get(page.col); if (!it.blank) { it.blank = true; it.at.set(null, it.keys.length); } }
   // records = false (ค่าตั้งต้น): ไม่เก็บสำเนาข้อมูลใน cache ให้ Excel อ่านจาก Table ใหม่ตอนเปิด (refreshOnLoad) คอลัมน์ที่ไม่ใช่แกนจึงไม่ต้องเดาชนิดแทน Excel
   // (ไฟล์จริงมีเลข 0 ในคอลัมน์วันที่ที่ Excel ถือเป็นวันที่ และข้อความยาวเกิน 255 ตัวที่ต้องบอก longText เดาพลาดแล้ว Excel เปิดไม่ได้ 04/12/2026)
   const keep = !!spec.records;
@@ -120,7 +124,8 @@ export function pivotXml(spec) {
       const isPage = page && page.col === c;
       const keys = [...it.keys, ...(it.blank ? [null] : [])];
       const items = keys.map((k, x) => `<item x="${x}"${isPage && !page.keep(k) ? ' h="1"' : ""}/>`).join("");
-      return `<pivotField axis="${isPage ? "axisPage" : "axisRow"}"${isPage ? ' multipleItemSelectionAllowed="1"' : ""}${dateCols.has(c) ? ` numFmtId="${dateFmt}"` : ""} showAll="0"><items count="${n + 1}">${items}<item t="default"/></items></pivotField>`;
+      // ตัวกรองแบบเอาทุกค่ายกเว้นช่องว่าง ต้องนับค่าใหม่ที่ทีมเติมทีหลังด้วย (Cancel ที่ไม่เคยมีในไฟล์) ไม่งั้น Excel ไม่นับ (เจอจาก Excel จริง 05/12/2026)
+      return `<pivotField axis="${isPage ? "axisPage" : "axisRow"}"${isPage ? ' multipleItemSelectionAllowed="1"' : ""}${isPage && !page.keep(null) ? ' includeNewItemsInFilter="1"' : ""}${dateCols.has(c) ? ` numFmtId="${dateFmt}"` : ""} showAll="0"><items count="${n + 1}">${items}<item t="default"/></items></pivotField>`;
     }
     return c === dataCol ? '<pivotField dataField="1" showAll="0"/>' : '<pivotField showAll="0"/>';
   });
@@ -180,21 +185,26 @@ export async function addTable(zip, { sheetNo, name, header, rowCount, id = 1 })
 
 /** ใส่ PivotTable ลงชีต sheetNo จาก XML ของ pivotXml */
 export async function addPivot(zip, { sheetNo, xml, cacheId = 1 }) {
-  zip.file("xl/pivotCache/pivotCacheDefinition1.xml", xml.cache);
-  if (xml.records) zip.file("xl/pivotCache/pivotCacheRecords1.xml", xml.records);
-  if (xml.records) zip.file("xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels", `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/pivotCacheRecords" Target="pivotCacheRecords1.xml"/></Relationships>`);
-  zip.file("xl/pivotTables/pivotTable1.xml", xml.table);
-  zip.file("xl/pivotTables/_rels/pivotTable1.xml.rels", `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>`);
-  await addType(zip, "/xl/pivotCache/pivotCacheDefinition1.xml", "pivotCacheDefinition");
-  if (xml.records) await addType(zip, "/xl/pivotCache/pivotCacheRecords1.xml", "pivotCacheRecords");
-  await addType(zip, "/xl/pivotTables/pivotTable1.xml", "pivotTable");
-  await addRel(zip, `xl/worksheets/_rels/sheet${sheetNo}.xml.rels`, "pivotTable", "../pivotTables/pivotTable1.xml");
-  const wrid = await addRel(zip, "xl/_rels/workbook.xml.rels", "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml");
+  // ไฟล์ละหลาย PivotTable ได้ (พี่ปอนด์ 05/12/2026 สรุปทั้ง Draft และ History) ชื่อไฟล์ส่วนตาม cacheId ไม่ทับกัน
+  const n = cacheId, R = "http://schemas.openxmlformats.org/package/2006/relationships";
+  zip.file(`xl/pivotCache/pivotCacheDefinition${n}.xml`, xml.cache);
+  if (xml.records) zip.file(`xl/pivotCache/pivotCacheRecords${n}.xml`, xml.records);
+  if (xml.records) zip.file(`xl/pivotCache/_rels/pivotCacheDefinition${n}.xml.rels`, `${HEAD}<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${REL}/pivotCacheRecords" Target="pivotCacheRecords${n}.xml"/></Relationships>`);
+  zip.file(`xl/pivotTables/pivotTable${n}.xml`, xml.table);
+  zip.file(`xl/pivotTables/_rels/pivotTable${n}.xml.rels`, `${HEAD}<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${REL}/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition${n}.xml"/></Relationships>`);
+  await addType(zip, `/xl/pivotCache/pivotCacheDefinition${n}.xml`, "pivotCacheDefinition");
+  if (xml.records) await addType(zip, `/xl/pivotCache/pivotCacheRecords${n}.xml`, "pivotCacheRecords");
+  await addType(zip, `/xl/pivotTables/pivotTable${n}.xml`, "pivotTable");
+  await addRel(zip, `xl/worksheets/_rels/sheet${sheetNo}.xml.rels`, "pivotTable", `../pivotTables/pivotTable${n}.xml`);
+  const wrid = await addRel(zip, "xl/_rels/workbook.xml.rels", "pivotCacheDefinition", `pivotCache/pivotCacheDefinition${n}.xml`);
   let w = await zip.file("xl/workbook.xml").async("string");
-  const pc = `<pivotCaches><pivotCache xmlns:r="${NS_R}" cacheId="${cacheId}" r:id="${wrid}"/></pivotCaches>`;
-  // ลำดับใน workbook.xml: ... sheets, definedNames, calcPr, oleSize, customWorkbookViews, pivotCaches ... (วางก่อนกลุ่มที่ต้องอยู่หลัง)
-  const at = w.search(/<(smartTagPr|smartTagTypes|webPublishing|fileRecoveryPr|webPublishObjects|extLst)\b|<\/workbook>/);
-  w = w.slice(0, at) + pc + w.slice(at);
+  const one = `<pivotCache xmlns:r="${NS_R}" cacheId="${cacheId}" r:id="${wrid}"/>`;
+  if (w.includes("</pivotCaches>")) w = w.replace("</pivotCaches>", `${one}</pivotCaches>`); // workbook มี pivotCaches ได้ก้อนเดียว
+  else {
+    // ลำดับใน workbook.xml: ... sheets, definedNames, calcPr, oleSize, customWorkbookViews, pivotCaches ... (วางก่อนกลุ่มที่ต้องอยู่หลัง)
+    const at = w.search(/<(smartTagPr|smartTagTypes|webPublishing|fileRecoveryPr|webPublishObjects|extLst)\b|<\/workbook>/);
+    w = w.slice(0, at) + `<pivotCaches>${one}</pivotCaches>` + w.slice(at);
+  }
   zip.file("xl/workbook.xml", w);
 }
 

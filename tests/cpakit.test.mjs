@@ -271,6 +271,29 @@ run("summary", () => {
   ck("แถวชื่อคนกับแถวรวม (ไว้ทำตัวหนา)", s.boldRows, [0, 3, 6, 8]);
   ck("ไม่มีคอลัมน์ Submit Date to Draft = ฟ้องชื่อคอลัมน์", (() => { try { sm({ draftHeader: ["Assign", "Status CPA"] }, []); return ""; } catch (e) { return /Submit Date to Draft/.test(e.message); } })(), true);
 });
+run("summaryDone สรุปงานทำแล้วจาก History รายคนรายวันตาม Submit Date CPA (พี่ปอนด์ 05/12/2026)", () => {
+  const sd = need("summaryDone");
+  const H = ["Contract Code", "Assign", "Status CPA", "Submit Date CPA", "Moved Out Date", "Moved Out Round"];
+  const R = [
+    ["H1", "กิ๊ก", "Done", d(2026, 12, 4), d(2026, 12, 5), 1],
+    ["H2", "กิ๊ก", "Remark", d(2026, 12, 4), d(2026, 12, 5), 1],
+    ["H3", "กิ๊ก", "Cancel", d(2026, 12, 3), d(2026, 12, 5), 1],
+    ["H4", "กิ๊ก", null, null, d(2026, 12, 5), 1],
+    ["H5", "ปีม", "  ", d(2026, 12, 4), d(2026, 12, 5), 1],
+    ["H6", "ปีม", "Back to Draft", d(2026, 12, 1), d(2026, 12, 5), 1],
+    ["H7", null, "Done", d(2026, 12, 2), d(2026, 12, 5), 1],
+  ];
+  const s = sd({ historyHeader: H, historyRows: R });
+  ck("หัว", s.header, ["Assign / Submit Date CPA", "ทำแล้ว (Status CPA มีค่า)"]);
+  ck("นับเฉพาะ Status CPA มีค่า (ค่าเก่า Back to Draft ก็นับ) แยกคนแยก Submit Date CPA", s.rows, [
+    ["กิ๊ก", 3], [d(2026, 12, 3), 1], [d(2026, 12, 4), 2],
+    ["ปีม", 1], [d(2026, 12, 1), 1],
+    ["(ยังไม่มีคนรับ)", 1], [d(2026, 12, 2), 1],
+    ["รวม", 5],
+  ]);
+  ck("ชื่อชีตสรุปสองชีต", K.SUMMARY_SHEETS, { pending: "Summary Draft", done: "Summary History" });
+  ck("History ไม่มีคอลัมน์ Submit Date CPA = ฟ้องชื่อคอลัมน์", (() => { try { sd({ historyHeader: ["Contract Code", "Assign", "Status CPA"], historyRows: [] }); return ""; } catch (e) { return /Submit Date CPA/.test(e.message) ? "ok" : e.message; } })(), "ok");
+});
 console.log("\n━━ ⑧ ตรวจไฟล์ก่อนชน ผิด = ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━");
 run("checkFile", () => {
   const chk = need("checkFile");

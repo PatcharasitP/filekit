@@ -170,11 +170,10 @@ function setupDrop(id, onFile) {
 }
 
 function loadPeople() {
-  // hidden = ชื่อที่มาจากไฟล์แต่กดเอาออกแล้ว (พี่ปอนด์ 04/12/2026 "เอาชื่อออกได้คนเดียวนิ") จำไว้รอบหน้า งานเดิมของเขาในไฟล์ยังอยู่
-  try { const v = JSON.parse(localStorage.getItem(STORE) || "{}"); return { extra: v.extra || [], hidden: v.hidden || [] }; }
-  catch { return { extra: [], hidden: [] }; }
+  try { const v = JSON.parse(localStorage.getItem(STORE) || "{}"); return { extra: v.extra || [] }; }
+  catch { return { extra: [] }; }
 }
-function savePeople(pp) { try { localStorage.setItem(STORE, JSON.stringify({ ...loadPeople(), ...pp })); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์เขียนไม่ได้ ไม่เป็นไร */ } }
+function savePeople(pp) { try { localStorage.setItem(STORE, JSON.stringify({ extra: pp.extra })); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์เขียนไม่ได้ ไม่เป็นไร */ } }
 
 const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 
@@ -191,8 +190,7 @@ function compute() {
 
 function people() {
   const pp = loadPeople();
-  const names = (S.p ? S.p.names.map((n) => n.name) : []).concat(pp.extra.filter((n) => !S.p || !S.p.names.some((x) => x.name === n)))
-    .filter((n) => !pp.hidden.includes(n));
+  const names = (S.p ? S.p.names.map((n) => n.name) : []).concat(pp.extra.filter((n) => !S.p || !S.p.names.some((x) => x.name === n)));
   return { pp, names };
 }
 const chosen = () => [...document.querySelectorAll("#people input:checked")].map((i) => i.value);
@@ -245,45 +243,44 @@ function renderSummary() {
 
 // ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป, คนในรายชื่อที่ยังไม่มีงานขึ้นเป็นศูนย์
 const PER_HEAD = ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"];
+const DAY_HEAD = "แยกวันส่ง Draft", DAY_MAX = 3;
 function perTable(rep) {
   if (!rep.people.length) return null;
-  const sum = { new: 0, total: 0, pending: 0 };
-  for (const o of rep.people) { sum.new += o.new; sum.total += o.total; sum.pending += o.pending; }
   const num = (v, cls) => el("td", { class: "num" + (v && cls ? " " + cls : "") }, fmt(v));
-  const row = (o, total) => el("tr", { class: total ? "sum" : null }, el("td", {}, total ? "รวม" : o.days && o.days.length ? who(o) : el("span", { class: "who0" }, o.name)), num(o.new, "new"), num(o.total), num(o.pending, "warn"));
-  // กดชื่อแล้วกางงานค้างแยกวันส่ง Draft (ฟ้าเสนอ 04/12/2026) ; ตารางวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำคนที่กางไว้ใน S.perDay
-  const open = (S.perDay ||= new Set());
-  const who = (o) => el("button", { type: "button", class: "who", "aria-expanded": String(open.has(o.name)), title: "ดูงานที่ยังไม่ทำแยกวันส่ง Draft", onclick: (e) => {
-    const b = e.currentTarget, on = b.getAttribute("aria-expanded") !== "true";
-    b.setAttribute("aria-expanded", String(on));
-    if (on) open.add(o.name); else open.delete(o.name);
-    for (const tr of box.querySelectorAll(`tr.day[data-who="${CSS.escape(o.name)}"]`)) tr.hidden = !on;
-  } }, o.name);
-  /* ‼️ พี่ปอนด์ 04/12/2026 "มันดูแล้วแอบงงมาก" แถววันเดิมเป็นแถวตารางที่ตัวเลขอยู่ใต้หัว ยังไม่ทำ ช่องอื่นว่าง ดูเหมือนคนอีกคน
-     กางแล้วเป็นแถบเดียวเต็มแถว บอกตรง ๆ ว่าแยกยอดยังไม่ทำของคนนี้ แล้วเป็นป้ายวันที่พร้อมจำนวน วันเก่าก่อน */
-  const days = (o) => (o.days && o.days.length ? [el("tr", { class: "day", "data-who": o.name, hidden: !open.has(o.name) },
-    el("td", { colspan: "4" },
-      el("span", { class: "dl" }, `ยังไม่ทำ ${fmt(o.pending)} งาน แยกตามวันส่ง Draft`),
-      ...o.days.map((x) => el("span", { class: "dchip" }, x.day ? dmy(x.day) : "ไม่มีวันส่ง Draft", el("b", {}, ` ${fmt(x.n)} งาน`)))))] : []);
+  /* ยังไม่ทำแยกวันส่ง Draft ต่อท้ายเป็นคอลัมน์สุดท้าย วันเก่าก่อน (พี่ปอนด์เลือก 04/12/2026)
+     ‼️ ลองมาแล้วสองแบบที่พี่ไม่เอา: กดชื่อกางเป็นแถวย่อย ("ดูแล้วแอบงงมาก") และแถบใต้แถว ("ยังไม่ตอบโจทย์")
+     ช่องว่างจริงระหว่างคำ โปรแกรมอ่านจอไม่อ่านติดกัน */
+  /* วันเยอะ: โชว์ 3 วันเก่าสุดก่อน (ค้างนานสุดควรรีบสุด) ต่อด้วยปุ่ม +N วัน กดแล้วกางครบในช่องเดิม (ฟ้าเสนอ พี่ปอนด์ตกลง 04/12/2026)
+     ตารางวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำคนที่กางไว้ใน S.dayAll */
+  const all = (S.dayAll ||= new Set());
+  const chip = (x) => el("span", { class: "dchip" }, x.day ? dmy(x.day) : "ไม่มีวันส่ง Draft", " ", el("b", {}, `${fmt(x.n)} งาน`));
+  const days = (o) => {
+    const ds = o.days || [], open = all.has(o.name), shown = open ? ds : ds.slice(0, DAY_MAX);
+    const more = ds.length > DAY_MAX ? el("button", { type: "button", class: "dmore", "aria-expanded": String(open), onclick: () => { if (open) all.delete(o.name); else all.add(o.name); renderSummary(); } },
+      open ? "ย่อ" : `+${fmt(ds.length - DAY_MAX)} วัน`) : null;
+    return el("td", { class: "days" }, ...[...shown.map(chip), more].filter(Boolean).flatMap((n, i) => (i ? [" ", n] : [n])));
+  };
+  const row = (o) => el("tr", {}, el("td", {}, o.name), num(o.new, "new"), num(o.total), num(o.pending, "warn"), days(o));
   // พับไว้ก่อน อยากดูค่อยกาง (พี่ปอนด์ 04/12/2026) ; สรุปวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำสถานะกางไว้ใน S.perOpen ไม่ให้พับกลับเอง
   const box = el("details", { class: "per", open: !!S.perOpen, ontoggle: (e) => { S.perOpen = e.currentTarget.open; } },
     el("summary", {}, el("span", { class: "gl" }, "งานรายคน"), el("span", { class: "cnt" }, ` ${fmt(rep.people.length)} คน`)),
     el("div", { class: "wrap" }, el("table", { class: "tbl per" },
-      el("thead", {}, el("tr", {}, ...PER_HEAD.map((h, i) => el("th", { class: i ? "num" : null }, h)))),
-      el("tbody", {}, ...rep.people.flatMap((o) => [row(o), ...days(o)]), row(sum, true)))));
+      el("thead", {}, el("tr", {}, ...PER_HEAD.map((h, i) => el("th", { class: i ? "num" : null }, h)), el("th", { class: "days" }, DAY_HEAD))),
+      el("tbody", {}, ...rep.people.map(row)))));   // แถวรวมเอาออก การ์ดบนบอกยอดรวมแล้ว (พี่ปอนด์ 04/12/2026)
   return el("div", { class: "group" }, box);
 }
 
 function renderPeople() {
-  const { names, pp } = people();
+  const { names } = people();
+  // ‼️ ชื่อจากไฟล์เอาออกไม่ได้ เพราะเป็นประวัติจริงในคอลัมน์ Assign ของไฟล์ Excel (พี่ปอนด์ยืนยัน 04/12/2026 หลังลองให้เอาออกได้ทุกคนแล้วงง)
+  //    เอาออกได้เฉพาะชื่อที่พิมพ์เพิ่มในเว็บ ; ห้ามส่ง null เข้า replaceChildren จะขึ้นคำว่า null บนจอ (พี่ปอนด์เจอ 04/12/2026)
+  const fromFile = new Set(S.p.names.map((x) => x.name));
   const sel = S.sel || new Set(names);
-  // ทุกชื่อมีปุ่มเอาออก (พี่ปอนด์ 04/12/2026) ชื่อจากไฟล์ที่เอาออกคืนได้ด้วยปุ่มท้ายรายชื่อ
-  const back = pp.hidden.length ? el("button", { type: "button", class: "restore", id: "restoreNames", onclick: restoreNames }, `คืนชื่อที่เอาออก ${fmt(pp.hidden.length)} คน`) : null;
   $("#people").replaceChildren(...names.map((name) => el("label", { class: "person" },
     el("input", { type: "checkbox", value: name, checked: sel.has(name), onchange: onPick }),
     name, el("span", { class: "c", "data-n": name }),
-    el("button", { type: "button", class: "x", "aria-label": `เอาชื่อ ${name} ออก`, title: "เอาชื่อออกจากการแบ่งงาน งานเดิมในไฟล์ยังอยู่", onclick: (e) => { e.preventDefault(); removeName(name); } }, "×"))), back);
-  if (!names.length) $("#people").replaceChildren(el("p", { class: "note" }, "ไฟล์เดิมยังไม่มีชื่อในคอลัมน์ Assign เพิ่มชื่อคนข้างล่างได้"), back);
+    ...(fromFile.has(name) ? [] : [el("button", { type: "button", class: "x", "aria-label": `เอาชื่อ ${name} ออก`, title: "เอาชื่อที่เพิ่มเองออก", onclick: (e) => { e.preventDefault(); removeName(name); } }, "×")]))));
+  if (!names.length) $("#people").replaceChildren(el("p", { class: "note" }, "ไฟล์เดิมยังไม่มีชื่อในคอลัมน์ Assign เพิ่มชื่อคนข้างล่างได้"));
   renderCounts();
 }
 
@@ -295,21 +292,12 @@ function renderCounts() {
   for (const sp of document.querySelectorAll("#people .c[data-n]")) sp.textContent = `${fmt(cnt.get(sp.dataset.n) || 0)} งาน`;
 }
 
-// ชื่อที่เพิ่มเองเอาออกได้ ทีมเพิ่มหรือลดคนได้ในอนาคต (พี่บอก 03/12/2026)
-// ชื่อที่มาจากไฟล์ก็เอาออกได้ (พี่ปอนด์ 04/12/2026) เก็บไว้ใน hidden ไม่ได้รับงานใหม่ งานเดิมของเขาในไฟล์ไม่ถูกแตะ
+// ชื่อที่เพิ่มเองเอาออกได้ ทีมเพิ่มหรือลดคนได้ในอนาคต (พี่บอก 03/12/2026) ; ชื่อที่มาจากไฟล์เอาออกไม่ได้ แค่ไม่ติ๊ก
 function removeName(name) {
   const pp = loadPeople();
-  const fromFile = !!S.p && S.p.names.some((x) => x.name === name);
-  savePeople({ extra: pp.extra.filter((n) => n !== name), hidden: fromFile && !pp.hidden.includes(name) ? pp.hidden.concat(name) : pp.hidden });
+  savePeople({ extra: pp.extra.filter((n) => n !== name) });
   if (S.sel) S.sel.delete(name);
   for (const k of Object.keys(S.overrides)) if (S.overrides[k] === name) delete S.overrides[k];
-  renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload();
-}
-
-function restoreNames() {
-  const pp = loadPeople();
-  if (S.sel) for (const n of pp.hidden) S.sel.add(n);
-  savePeople({ hidden: [] });
   renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload();
 }
 
@@ -332,7 +320,7 @@ const newRows = () => S.p.draftRows.map((_, i) => i).filter((i) => S.p.status[i]
 function renderShare() {
   const box = $("#share");
   const rowsNew = newRows();
-  if (!rowsNew.length) { box.replaceChildren(el("span", {}, "วันนี้ไม่มีงานใหม่")); return; }
+  if (!rowsNew.length) { box.replaceChildren(el("em", {}, "วันนี้ไม่มีงานใหม่ให้แบ่ง")); return; }   // ตัวหนังสือธรรมดา ไม่ใช่ป้ายที่ดูเหมือนปุ่ม (พี่ปอนด์ 04/12/2026)
   if (!chosen().length) { box.replaceChildren(el("span", {}, `มีงานใหม่ ${fmt(rowsNew.length)} งาน ติ๊กชื่อคนอย่างน้อย 1 คน`)); return; }
   const cnt = {};
   for (const i of rowsNew) { const a = S.res.rows[i][S.p.ix.assign]; if (a != null && String(a).trim()) cnt[a] = (cnt[a] || 0) + 1; }
@@ -506,6 +494,10 @@ export async function buildFile(p, res) {
   if (sm) XLSX.utils.book_append_sheet(wb, summarySheet(sm), "Summary");
   XLSX.utils.book_append_sheet(wb, sheetOf(hi.header, hi.rows), "History");
   tones[sm ? 3 : 2] = { head: needCols("draft", hi.header) };
+  // ชีต How to fill แบบเดียวกับ Template (พี่ปอนด์ 04/12/2026) อยู่ท้ายสุด ตัวอ่านข้ามเพราะไม่มีคอลัมน์ Contract Code ในหัว
+  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft", dr.header));
+  rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
+  XLSX.utils.book_append_sheet(wb, rs, "How to fill");
   let u8 = new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true }));
   u8 = await addValidation(await styleHeaders(u8, {}, tones), { 1: dvFor(dr.header) });
   return sm ? addSummaryPivot(u8, { header: dr.header, rows: dr.rows, sheetNo: 2, lines: 1 + sm.rows.length }) : u8;
@@ -528,7 +520,14 @@ function text(g, s, x, y, { size = 16, weight = 400, color = C.ink, align = "lef
 async function drawDay(rep) {
   await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 16px "FK Sarabun"`)));
   const W = 960, P = 40, IN = W - P * 2, ROW = 40;
-  const H = 96 + 112 + 64 + 56 + ROW * (rep.people.length + 2) + 64;
+  /* คอลัมน์ แยกวันส่ง Draft ในรูปด้วย (พี่ปอนด์ 04/12/2026) รูปกดไม่ได้ จึงตัดบรรทัดจนเห็นครบทุกวัน แถวสูงตามจำนวนบรรทัด
+     จัดป้ายก่อนวาด เพราะต้องรู้ความสูงรูปก่อนสร้าง canvas */
+  const DX = P + IN * 0.58, DW = W - P - 16 - DX, CH = 26, CG = 6;
+  const mg = document.createElement("canvas").getContext("2d");
+  const cwOf = (x) => { mg.font = `400 13px ${FONT}`; const a = mg.measureText(x.day ? dmy(x.day) + " " : "ไม่มีวันส่ง Draft ").width; mg.font = `700 13px ${FONT}`; return a + mg.measureText(`${fmt(x.n)} งาน`).width + 20; };
+  const lay = rep.people.map((o) => { let cx = 0, ln = 0; const at = (o.days || []).map((x) => { const w = cwOf(x); if (cx && cx + w > DW) { cx = 0; ln++; } const r = { x, cx, ln, w }; cx += w + CG; return r; }); return { at, lines: at.length ? ln + 1 : 1 }; });
+  const rowH = lay.map((l) => Math.max(ROW, l.lines * (CH + CG) + 14 - CG));
+  const H = 96 + 112 + 64 + 56 + ROW + rowH.reduce((a, h) => a + h, 0) + 64;   // ไม่มีแถวรวมแล้ว (พี่ปอนด์ 04/12/2026)
   const cv = document.createElement("canvas");
   cv.width = W * 2; cv.height = H * 2;
   const g = cv.getContext("2d");
@@ -555,30 +554,30 @@ async function drawDay(rep) {
   // ตารางรายคน
   text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
   y += 16;
-  // รูปไม่ใส่รายวัน (ยาวเกิน) บอกแค่วันส่ง Draft ของงานค้างที่เก่าสุด รายวันเต็มอยู่ใน PivotTable (ฟ้าเสนอ 04/12/2026)
-  const cols = [[P + 16, PER_HEAD[0], "left"], [P + IN * 0.44, PER_HEAD[1], "right"], [P + IN * 0.60, PER_HEAD[2], "right"], [P + IN * 0.76, PER_HEAD[3], "right"], [W - P - 16, "ค้างเก่าสุด", "right"]];
-  const oldest = (o) => (o.oldest ? dmy(o.oldest) : "");
-  box(g, P, y, IN, ROW * (rep.people.length + 2), 12, null, C.line);
+  // คอลัมน์ ค้างเก่าสุด เอาออกแล้ว (พี่ปอนด์ 04/12/2026 "เอาออก") รายวันดูในหน้าเว็บกดชื่อกาง หรือ PivotTable
+  const cols = [[P + 16, PER_HEAD[0], "left"], [P + IN * 0.30, PER_HEAD[1], "right"], [P + IN * 0.42, PER_HEAD[2], "right"], [P + IN * 0.53, PER_HEAD[3], "right"], [DX, DAY_HEAD, "left"]];
+  box(g, P, y, IN, ROW + rowH.reduce((a, h) => a + h, 0), 12, null, C.line);
   g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
   cols.forEach(([x, h, a]) => text(g, h, x, y + 26, { size: 14, weight: 600, color: C.muted, align: a }));
-  const sum = { new: 0, total: 0, pending: 0 };
   const line = (yy) => { g.strokeStyle = C.line; g.beginPath(); g.moveTo(P, yy); g.lineTo(W - P, yy); g.stroke(); };
+  let yy = y + ROW;
   rep.people.forEach((o, i) => {
-    const yy = y + ROW * (i + 1);
     line(yy);
     text(g, o.name, cols[0][0], yy + 26, { size: 16, weight: 600 });
     text(g, fmt(o.new), cols[1][0], yy + 26, { size: 16, color: o.new ? C.blue : C.muted, weight: o.new ? 700 : 400, align: "right" });
     text(g, fmt(o.total), cols[2][0], yy + 26, { size: 16, align: "right" });
     text(g, fmt(o.pending), cols[3][0], yy + 26, { size: 16, color: o.pending ? C.red : C.muted, weight: o.pending ? 700 : 400, align: "right" });
-    text(g, oldest(o), cols[4][0], yy + 26, { size: 16, color: C.muted, align: "right" });
-    sum.new += o.new; sum.total += o.total; sum.pending += o.pending;
+    for (const c of lay[i].at) {
+      const cx = DX + c.cx, cy = yy + 7 + c.ln * (CH + CG);
+      box(g, cx, cy, c.w, CH, 13, C.card, C.line);
+      const lead = c.x.day ? dmy(c.x.day) + " " : "ไม่มีวันส่ง Draft ";
+      text(g, lead, cx + 10, cy + 18, { size: 13 });
+      g.font = `400 13px ${FONT}`;
+      text(g, `${fmt(c.x.n)} งาน`, cx + 10 + g.measureText(lead).width, cy + 18, { size: 13, weight: 700, color: C.red });
+    }
+    yy += rowH[i];
   });
-  const ys = y + ROW * (rep.people.length + 1);
-  line(ys);
-  text(g, "รวม", cols[0][0], ys + 26, { size: 16, weight: 700 });
-  [sum.new, sum.total, sum.pending].forEach((v, i) => text(g, fmt(v), cols[i + 1][0], ys + 26, { size: 16, weight: 700, align: "right" }));
-  const all = rep.people.map((o) => o.oldest).filter(Boolean).sort((a, b) => a - b)[0];
-  if (all) text(g, dmy(all), cols[4][0], ys + 26, { size: 16, weight: 700, align: "right" });
+  // แถวรวมเอาออก (พี่ปอนด์ 04/12/2026 "ไม่ต้องมีรวมก็ได้ เพราะ CARD โชว์อยู่แล้ว")
   text(g, `ไฟล์ ${outName(rep.date)}`, P, H - 34, { size: 13, color: C.muted });
   return new Promise((res) => cv.toBlob(res, "image/png"));
 }
@@ -633,7 +632,7 @@ const addName = () => {
   if (!v) return;
   const pp = loadPeople();
   if (!pp.extra.includes(v)) pp.extra.push(v);
-  savePeople({ extra: pp.extra, hidden: pp.hidden.filter((n) => n !== v) });   // พิมพ์ชื่อที่เคยเอาออกกลับมาเอง = คืนชื่อนั้น
+  savePeople({ extra: pp.extra });
   if (S.sel) S.sel.add(v);
   $("#newName").value = "";
   if (S.p) { renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload(); }

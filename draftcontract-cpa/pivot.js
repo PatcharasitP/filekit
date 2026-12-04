@@ -137,7 +137,7 @@ const row0 = (a) => Number(/(\d+)$/.exec(a)[1]);
 /** XML ของ Excel Table ครอบ ref ทั้งช่วง หัวคือแถวแรก มีตัวกรองในตัว */
 export function tableXml({ id = 1, name, ref, header, style = "TableStyleLight1" }) {
   const cols = header.map((h, i) => `<tableColumn id="${i + 1}" name="${esc(String(h).trim())}"/>`).join("");
-  return `${HEAD}<table xmlns="${NS}" id="${id}" name="${esc(name)}" displayName="${esc(name)}" ref="${ref}" totalsRowShown="0"><autoFilter ref="${ref}"/><tableColumns count="${header.length}">${cols}</tableColumns><tableStyleInfo name="${style}" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
+  return `${HEAD}<table xmlns="${NS}" id="${id}" name="${esc(name)}" displayName="${esc(name)}" ref="${ref}" totalsRowShown="0"><autoFilter ref="${ref}"/><tableColumns count="${header.length}">${cols}</tableColumns><tableStyleInfo name="${style}" showFirstColumn="0" showLastColumn="0" showRowStripes="0" showColumnStripes="0"/></table>`;   // ไม่สลับสีแถว (พี่ปอนด์ 04/12/2026 "TABLE แบบคลีน ๆ")
 }
 
 /** ส่วนท้ายชีตเรียงตาม schema ของ Excel ; แทรก xml ก่อนส่วนแรกที่ต้องอยู่หลังมัน */

@@ -172,35 +172,29 @@ with sync_playwright() as pw:
     ck("ติ๊กชื่อหรือเปลี่ยนคนแล้วยังกางอยู่ ไม่พับกลับเอง", page.is_visible("#s2 table.per"), True)
     ck("มีตารางงานรายคนในขั้นสรุป", page.locator("#s2 table.per").count(), 1)
     if page.locator("#s2 table.per").count():
-        ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"])
+        ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ", "แยกวันส่ง Draft"])
         prow = [r.split("\t") for r in page.locator("#s2 table.per tbody tr:not(.day)").all_inner_texts()]
-        ck("แถวสุดท้ายเป็นรวม งานทั้งหมดเท่าแถวใน taskList", (prow[-1][0], prow[-1][2]), ("รวม", "12"))
-        ck("ผลรวมรายคนตรงแถวรวม", [sum(int(r[c]) for r in prow[:-1]) for c in (1, 2, 3)], [int(prow[-1][c]) for c in (1, 2, 3)])
-        ck("ยังไม่ทำรวมเท่าการ์ดงานที่ยังไม่ทำ", prow[-1][3], page.locator("#chips .chip.warn .n").inner_text())
-    print("\n━━ ④ค กดชื่อในงานรายคนแล้วกางงานค้างแยกวันส่ง Draft (ฟ้าเสนอ 04/12/2026) ━━")
-    _pb = page.locator("#s2 table.per tbody tr:not(.day):not(.sum) button.who")
-    ck("ทุกคนที่มีงานค้างมีปุ่มชื่อ เริ่มต้นพับ", (_pb.count(), [b.get_attribute("aria-expanded") for b in _pb.all()]), (sum(1 for r in prow[:-1] if int(r[3]) > 0), ["false"] * sum(1 for r in prow[:-1] if int(r[3]) > 0)))
-    ck("ยังไม่กาง ไม่เห็นแถววัน", page.locator("#s2 table.per tr.day:visible").count(), 0)
-    if _pb.count():
-        _pb.first.click()
-        _me = next(r for r in prow[:-1] if int(r[3]) > 0)
-        # พี่ปอนด์ 04/12/2026 "มันดูแล้วแอบงงมาก" แถววันเดิมเป็นแถวตารางที่ตัวเลขไปอยู่ใต้หัว ยังไม่ทำ ช่องอื่นว่าง ดูเหมือนคนอีกคน
-        # กางแล้วต้องเป็นแถบเดียวเต็มแถว บอกว่าแยกยอดยังไม่ทำของใคร แล้วเป็นป้ายวันที่พร้อมจำนวน
-        _dv = page.locator("#s2 table.per tr.day:visible")
-        ck("กดแล้วกาง ปุ่มบอกว่ากางอยู่ ได้แถบเดียวเต็มแถว", (_pb.first.get_attribute("aria-expanded"), _dv.count(), _dv.first.locator("td").count(), _dv.first.locator("td").first.get_attribute("colspan")), ("true", 1, 1, "4"))
-        ck("แถบบอกว่าเป็นยอดยังไม่ทำแยกวันส่ง Draft", " ".join(_dv.first.locator(".dl").inner_text().split()), f"ยังไม่ทำ {_me[3]} งาน แยกตามวันส่ง Draft")
-        _dr = [" ".join(t.split()) for t in _dv.first.locator(".dchip").all_inner_texts()]
-        ck("ป้ายวันเป็น dd/mm/yyyy พร้อมจำนวนงาน", (len(_dr) > 0, all(re.fullmatch(r"(\d\d/\d\d/\d{4}|ไม่มีวันส่ง Draft) \d+ งาน", t) for t in _dr)), (True, True))
-        ck("ยอดป้ายวันรวมเท่ายังไม่ทำของคนนั้น", sum(int(t.split()[-2]) for t in _dr), int(_me[3]))
-        page.locator("#people input").first.click(); page.locator("#people input").first.click()
-        ck("ติ๊กชื่อแล้วตารางวาดใหม่ ยังกางคนเดิมอยู่", page.locator("#s2 table.per tr.day:visible").count(), 1)
-        page.locator("#s2 table.per tbody button.who").first.click()
-        ck("กดอีกครั้งพับกลับ", page.locator("#s2 table.per tr.day:visible").count(), 0)
+        # พี่ปอนด์ 04/12/2026 "ไม่ต้องมีรวมก็ได้ เพราะ CARD โชว์อยู่แล้ว" ยอดรายคนบวกกันต้องเท่าการ์ดแทน
+        ck("ไม่มีแถวรวม", [r[0] for r in prow if r[0].strip() == "รวม"], [])
+        ck("ยอดรายคนบวกกันเท่าการ์ด งานใหม่ แถวใน taskList ยังไม่ทำ", [sum(int(r[c]) for r in prow) for c in (1, 2, 3)], [int(page.locator(f"#chips .chip{k} .n").first.inner_text()) for k in (".new", "", ".warn")])
+    print("\n━━ ④ค ยังไม่ทำแยกวันส่ง Draft ต่อท้ายเป็นคอลัมน์สุดท้าย (พี่ปอนด์เลือก 04/12/2026) ━━")
+    # รอบแรกกดชื่อกางเป็นแถวย่อย พี่ว่างง รอบสองเป็นแถบใต้แถว พี่ว่ายังไม่ตอบโจทย์ แล้วเลือกเองว่าให้ต่อท้ายเป็นคอลัมน์สุดท้าย ไม่ต้องกด
+    ck("ไม่มีปุ่มกาง ไม่มีแถวย่อย", (page.locator("#s2 table.per button.who").count(), page.locator("#s2 table.per tr.day").count()), (0, 0))
+    _cells = page.locator("#s2 table.per tbody tr").evaluate_all("trs => trs.map(t => [t.cells[3].innerText.trim(), [...t.cells[4].querySelectorAll('.dchip')].map(c => c.innerText.replace(/\\s+/g, ' ').trim())])")
+    ck("ทุกแถวมีคอลัมน์ที่ 5", page.locator("#s2 table.per tbody tr").evaluate_all("trs => trs.every(t => t.cells.length === 5)"), True)
+    ck("ป้ายวันเป็น dd/mm/yyyy พร้อมจำนวนงาน", all(re.fullmatch(r"(\d\d/\d\d/\d{4}|ไม่มีวันส่ง Draft) \d+ งาน", t) for _, cs in _cells for t in cs) and any(cs for _, cs in _cells), True)
+    ck("ยอดป้ายวันของแต่ละคนรวมเท่ายังไม่ทำของคนนั้น", all(sum(int(t.split()[-2]) for t in cs) == int(n) for n, cs in _cells), True)
+    ck("คนที่ไม่มีงานค้าง คอลัมน์สุดท้ายว่าง", all((int(n) == 0) == (len(cs) == 0) for n, cs in _cells), True)
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
     ck("ป้ายปุ่มรูปตามแบบปุ่มไฟล์ (พี่ปอนด์ 04/12/2026)", " ".join(page.inner_text("#img").split()), "ดาวน์โหลดรูป " + OUTNAME.replace(".xlsx", ".png"))
     if page.locator("#img").count():
+        # จดทุกข้อความที่วาดลงรูป (fillText) เพื่อตรวจหัวคอลัมน์ในรูปโดยไม่ต้องอ่านพิกเซล
+        page.evaluate("""() => { window.__ct = []; const f = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__ct.push(String(t)); return f.call(this, t, ...a); }; }""")
         with page.expect_download(timeout=20000) as d:
             page.click("#img")
+        _ct = page.evaluate("() => window.__ct")
+        ck("รูปสรุปมีหัวคอลัมน์รายคน 4 ช่อง ไม่มีค้างเก่าสุด ไม่มีแถวรวม (พี่ปอนด์ 04/12/2026 เอาออก)", ([h for h in ("ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ") if h in _ct], "ค้างเก่าสุด" in _ct, "รวม" in _ct), (["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"], False, False))
         ck("ชื่อรูปสรุปตามวัน", d.value.suggested_filename, OUTNAME.replace(".xlsx", ".png"))
         png = SHOTS / "cpa_day.png"
         d.value.save_as(png)
@@ -208,7 +202,10 @@ with sync_playwright() as pw:
         import struct as _st
         ck("เป็นไฟล์ PNG กว้าง 1920 (คมพอส่งในแชท)", (head[:8] == b"\x89PNG\r\n\x1a\n", _st.unpack(">I", head[16:20])[0]), (True, 1920))
     wb = openpyxl.load_workbook(out)
-    ck("ชีต", wb.sheetnames, ["Draft", "Summary", "History"])
+    ck("ชีต มี How to fill ท้ายสุดแบบ Template (พี่ปอนด์ 04/12/2026)", wb.sheetnames, ["Draft", "Summary", "History", "How to fill"])
+    if "How to fill" in wb.sheetnames:
+        _hf = [(r[0].value, r[1].value) for r in wb["How to fill"].iter_rows(min_row=2)]
+        ck("How to fill ของไฟล์ผลมีทุกคอลัมน์ของชีต Draft บังคับแค่ Contract Code", ([c for c, _ in _hf] == [c.value for c in wb["Draft"][1]], [c for c, y in _hf if y == "Yes"]), (True, ["Contract Code"]))
     sm = [[c.value for c in r] for r in wb["Summary"].iter_rows(min_row=3)]  # PivotTable วางที่ A3 ตัวกรองอยู่แถว 1
     D2 = datetime.datetime(2026, 12, 2)
     # Remark ว่าง: ปีม A001 A003 A006 , กิ๊ก A004 , น้อง A005 + N003 (แก้ชื่อเอง) , B001 B002 L001 N001 N002 ตามที่ตารางบนจอแบ่ง ; Submit Date to Draft ทุกแถว 02/12/2026
@@ -243,6 +240,9 @@ with sync_playwright() as pw:
         ck("ตัวกรองติ๊กเฉพาะช่องว่าง", ([item.x for item in pt.pivotFields[_rem].items if item.t in (None, "data") and not item.h], _blank_at is not None), ([_blank_at], True))
     _tb = wb["Draft"].tables
     ck("ชีต Draft เป็น Excel Table ชื่อ tblDraft ครอบทุกแถว", dict(_tb.items()), {"tblDraft": "A1:W13"})
+    # พี่ปอนด์ 04/12/2026 "เป็น TABLE แบบคลีน ๆ ไม่ต้องมาสลับสีตรงแถว"
+    _ts = wb["Draft"].tables["tblDraft"].tableStyleInfo if "tblDraft" in dict(_tb.items()) else None
+    ck("Table ไม่สลับสีแถว", (_ts.showRowStripes, _ts.showColumnStripes) if _ts else None, (False, False))
     head, rows = rows_of(wb["Draft"])
     TPL6 = ["Contract Code", "Assign", "Remark CPA", "Date Assign", "Status CPA", "Submit Date CPA"]
     _tc = next(csv.reader(open(TASK, encoding="utf-8-sig")))
@@ -288,10 +288,13 @@ with sync_playwright() as pw:
     ck("History รอบสองยัง 3 แถว", wb2["History"].max_row - 1, 3)
 
     print("\n━━ ⑥ เพิ่มคนใหม่ได้ เอาออกได้ เว็บจำไว้รอบหน้า ━━")
+    # พี่ปอนด์ 04/12/2026: ชื่อจากไฟล์เป็นประวัติในคอลัมน์ Assign เอาออกไม่ได้ เอาออกได้เฉพาะชื่อที่เพิ่มในเว็บ (เคยลองให้เอาออกได้ทุกคนแล้วงง)
+    ck("ชื่อที่มาจากไฟล์ไม่มีปุ่มเอาออก", page.locator("#people .person .x").count(), 0)
+    ck("ไม่มีคำว่า null บนจอขั้นแบ่งงาน (พี่ปอนด์เจอ 04/12/2026)", "null" in page.inner_text("#s3"), False)
     page.fill("#newName", "ฟ้า")
     page.press("#newName", "Enter")
     _x = page.locator("#people .person .x")
-    ck("ชื่อที่เพิ่มเองมีปุ่ม ×", _x.count() >= 1, True)
+    ck("ชื่อที่เพิ่มเองมีปุ่ม × คนเดียว", _x.count(), 1)
     if _x.count():
         _x.first.hover()
         _c = page.eval_on_selector("#people .person .x", "e => getComputedStyle(e).color").replace(" ", "")
@@ -306,10 +309,6 @@ with sync_playwright() as pw:
     ck("เปิดหน้าใหม่ ยังจำชื่อที่เพิ่ม และกลับไปติ๊กทุกคนตามค่าเริ่มต้น", sorted(page.locator("#people input:checked").evaluate_all("els => els.map(e => e.value)")), sorted(["ปีม", "กิ๊ก", "น้อง", "ฟ้า"]))
     tot = {n: int(page.locator(f"#people .c[data-n='{n}']").inner_text().split()[0]) for n in ("กิ๊ก", "ปีม", "น้อง", "ฟ้า")}
     ck("6 งานที่ต้องแบ่ง 4 คน ฟ้าได้ 1 หรือ 2 งาน รวมทุกคนยัง 12", (tot["ฟ้า"] in (1, 2), sum(tot.values())), (True, 12))
-    page.click("#people button[aria-label='เอาชื่อ ฟ้า ออก']")
-    ck("เอาชื่อออกแล้วหาย", page.locator("#people input[value='ฟ้า']").count(), 0)
-    # พี่ปอนด์ 04/12/2026 "เอาชื่อออกได้คนเดียวนิ ไม่ทำให้กดได้หลายคนหล่ะ" ทุกชื่อต้องมีปุ่มเอาออก รวมชื่อที่มาจากไฟล์
-    ck("ทุกชื่อมีปุ่มเอาออก รวมชื่อที่มาจากไฟล์", page.locator("#people .person .x").count(), page.locator("#people .person").count())
     # พี่ปอนด์ 04/12/2026 "งานรายคนควรขึ้น 10" คนในรายชื่อที่ 0 งานต้องขึ้นในงานรายคนด้วย
     page.fill("#newName", "เมฆ")
     page.press("#newName", "Enter")
@@ -318,18 +317,52 @@ with sync_playwright() as pw:
     ck("เมฆไม่ได้ติ๊ก 0 งาน", page.locator("#people .c[data-n='เมฆ']").inner_text(), "0 งาน")
     ck("งานรายคนนับคนเท่ารายชื่อ รวมคน 0 งาน", " ".join(page.inner_text("#s2 details.per > summary").split()), f"งานรายคน {page.locator('#people .person').count()} คน")
     page.click("#people button[aria-label='เอาชื่อ เมฆ ออก']")
-    page.click("#people button[aria-label='เอาชื่อ น้อง ออก']")
-    ck("เอาชื่อจากไฟล์ออกได้ ชื่อหาย", page.locator("#people input[value='น้อง']").count(), 0)
-    ck("มีปุ่มคืนชื่อที่เอาออก", " ".join(page.inner_text("#restoreNames").split()), "คืนชื่อที่เอาออก 1 คน")
+    page.click("#people button[aria-label='เอาชื่อ ฟ้า ออก']")
+    ck("เอาชื่อที่เพิ่มออกแล้วหาย เหลือชื่อจากไฟล์ ไม่มี null", (page.locator("#people input[value='ฟ้า']").count(), page.locator("#people .person").count(), page.locator("#people button").count(), "null" in page.inner_text("#s3")), (0, 3, 0, False))
+
+    print("\n━━ ⑥ข คนเดียวค้างหลายวัน: เว็บโชว์ 3 วันเก่าสุด กด +N วัน กางครบ รูปมีครบทุกวัน (พี่ปอนด์ 04/12/2026) ━━")
+    _many = {"ZZXA001": "2026-11-25", "ZZXA003": "2026-11-26", "ZZXA006": "2026-11-27", "ZZXB001": "2026-11-28", "ZZXB002": "2026-11-29"}
+    _rows = list(csv.reader(open(TASK, encoding="utf-8-sig")))
+    _si = _rows[0].index("Submit Date to Draft")
+    for r in _rows[1:]:
+        if r[0][:7].upper() in _many: r[_si] = _many[r[0][:7].upper()]
+    TASKM = TMP / "many" / "taskList.csv"; TASKM.parent.mkdir(exist_ok=True)
+    with open(TASKM, "w", encoding="utf-8-sig", newline="") as f: csv.writer(f).writerows(_rows)
+    _dw = openpyxl.load_workbook(DRAFT); _ws = _dw["Draft"]; _h = [c.value for c in _ws[1]]
+    for row in _ws.iter_rows(min_row=2):
+        k = str(row[0].value)[:7].upper()
+        if k in _many:
+            row[_h.index("Submit Date to Draft")].value = _many[k]
+            if k in ("ZZXB001", "ZZXB002"): row[_h.index("Assign")].value = "ปีม"
+    DRAFTM = TMP / "many" / "draftContract.xlsx"; _dw.save(DRAFTM)
     page.reload()
     page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
-    put(page, "#dropTask", TASK)
-    put(page, "#dropDraft", DRAFT)
+    put(page, "#dropTask", TASKM)
+    put(page, "#dropDraft", DRAFTM)
     page.wait_for_selector("#s3:not([hidden])", timeout=10000)
-    ck("เปิดหน้าใหม่ ยังจำว่าเอาน้องออก", page.locator("#people input[value='น้อง']").count(), 0)
-    page.click("#restoreNames")
-    ck("กดคืนชื่อแล้วน้องกลับมา ติ๊กไว้", page.is_checked("#people input[value='น้อง']"), True)
-    ck("คืนครบแล้วปุ่มคืนชื่อซ่อน", page.is_visible("#restoreNames"), False)
+    page.click("#s2 details.per > summary")
+    _row = page.locator("#s2 table.per tbody tr", has=page.locator("td", has_text="ปีม")).first
+    _n = int(_row.locator("td").nth(3).inner_text())
+    _c0 = [" ".join(t.split()) for t in _row.locator(".dchip").all_inner_texts()]
+    _more = _row.locator("button.dmore")
+    ck("ค้างหลายวันโชว์ 3 วันเก่าสุดก่อน (วันเก่าสุดขึ้นก่อน) แล้วมีปุ่มที่ยังไม่กาง", (_c0[:1], len(_c0), _more.get_attribute("aria-expanded") if _more.count() else None), (["25/11/2026 1 งาน"], 3, "false"))
+    ck("ปุ่มบอกจำนวนวันที่ซ่อน", re.fullmatch(r"\+\d+ วัน", " ".join(_more.inner_text().split())) is not None if _more.count() else False, True)
+    if _more.count():
+        _hid = int(_more.inner_text().split()[0][1:])
+        _more.click()
+        _row = page.locator("#s2 table.per tbody tr", has=page.locator("td", has_text="ปีม")).first
+        _c1 = [" ".join(t.split()) for t in _row.locator(".dchip").all_inner_texts()]
+        ck("กด +N วัน แล้วกางครบทุกวัน ยอดรวมเท่ายังไม่ทำ ปุ่มเปลี่ยนเป็นย่อ", (len(_c1), sum(int(t.split()[-2]) for t in _c1), " ".join(_row.locator("button.dmore").inner_text().split())), (3 + _hid, _n, "ย่อ"))
+        page.locator("#people input").first.click(); page.locator("#people input").first.click()
+        _row = page.locator("#s2 table.per tbody tr", has=page.locator("td", has_text="ปีม")).first
+        ck("ติ๊กชื่อแล้วตารางวาดใหม่ ยังกางอยู่", _row.locator(".dchip").count(), 3 + _hid)
+        page.evaluate("""() => { window.__ct = []; const f = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__ct.push(String(t)); return f.call(this, t, ...a); }; }""")
+        with page.expect_download(timeout=20000) as d:
+            page.click("#img")
+        d.value.save_as(SHOTS / "cpa_day_many.png")
+        _ct = page.evaluate("() => window.__ct")
+        ck("รูปมีหัว แยกวันส่ง Draft และมีทุกวันของคนที่ค้างหลายวัน", ("แยกวันส่ง Draft" in _ct, all(any(t.startswith(c.split()[0]) for t in _ct) for c in _c1)), (True, True))
 
     print("\n━━ ⑦ taskList เป็น .xlsx ก็ได้ผลเดียวกัน ━━")
     put(page, "#dropTask", TASKX)

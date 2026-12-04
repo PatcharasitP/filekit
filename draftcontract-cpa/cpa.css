@@ -79,7 +79,7 @@ header p{margin:2px 0 0;color:var(--muted)}
 .person:has(input:checked) .c{color:var(--blue);background:none}
 .person .x{display:grid;place-items:center;width:20px;height:20px;margin:0 -6px 0 -2px;border:0;border-radius:50%;background:none;padding:0;font-size:15px;line-height:1;color:var(--faint);cursor:pointer}
 .person .x:hover{background:rgba(27,35,51,.08);color:var(--ink)}
-.people .restore{border:0;background:none;padding:6px 4px;color:var(--blue);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.share em{display:inline}
 .add{display:flex;gap:8px;margin:0 0 4px}
 input[type=text],select{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 input[type=text]{flex:1;min-width:0}
@@ -134,19 +134,6 @@ button.ghost svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;
 .tbl.per td.new{color:var(--blue);font-weight:700}
 .tbl.per td.warn{color:var(--red);font-weight:700}
 .tbl.per tr.sum td{font-weight:700;background:var(--soft)}
-.tbl.per button.who{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:0;margin:0;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
-.tbl.per button.who::before{content:"";flex:none;box-sizing:border-box;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;margin:0 3px}
-.tbl.per button.who[aria-expanded="true"]::before{transform:rotate(45deg)}
-.tbl.per button.who:hover{color:var(--blue)}
-.tbl.per .who0{padding-left:22px}
-.tbl.per button.who:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:4px}
-.tbl.per tr.day td{font-size:13px;color:var(--muted);background:var(--soft);padding-top:8px;padding-bottom:10px;text-align:left}
-.tbl.per tr.day td:first-child{font-weight:400;padding-left:38px}
-/* แถบงานค้างแยกวัน (พี่ปอนด์ 04/12/2026 แถววันเดิมดูงง) ป้ายบอกยอดของใคร แล้วป้ายวันเรียงต่อกัน */
-.tbl.per tr.day .dl{display:block;margin-bottom:6px;color:var(--muted)}
-.tbl.per tr.day .dchip{display:inline-flex;align-items:baseline;gap:6px;margin:0 6px 4px 0;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);white-space:nowrap}
-.tbl.per tr.day .dchip b{font-weight:700;color:var(--red)}
-.tbl.per tr.day[hidden]{display:none}
 #chips .group .wrap{margin-top:0}
 @media (max-width:640px){button.ghost svg{display:none}button.ghost .nw{display:block}}
 /* งานรายคนพับได้ (พี่ปอนด์ 04/12/2026) หัวเป็นแถบกดได้ มีลูกศรหมุนตอนกาง */
@@ -159,3 +146,10 @@ details.per>summary .cnt{font-size:14px;color:var(--muted)}
 details.per>summary:hover{border-color:var(--blue-line)}
 details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 #chips details.per[open]>.wrap{margin-top:10px}
+
+.tbl.per th.days,.tbl.per td.days{text-align:left;padding-left:28px}
+.tbl.per td.days .dchip{display:inline-block;margin:2px 6px 2px 0;padding:2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:13px;font-weight:400;color:var(--ink);white-space:nowrap}
+.tbl.per td.days .dchip b{font-weight:700;color:var(--red)}
+.tbl.per td.days .dmore{border:0;background:none;padding:2px 4px;font:inherit;font-size:13px;color:var(--blue);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* มือถือ: คอลัมน์วันกว้างพอเห็นป้ายวันเต็ม ตารางเลื่อนซ้ายขวาได้ในกล่อง (กล่อง .wrap เลื่อนได้อยู่แล้ว) */
+@media (max-width:640px){.tbl.per td.days{min-width:300px}}

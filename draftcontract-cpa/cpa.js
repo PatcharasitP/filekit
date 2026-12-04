@@ -3,6 +3,8 @@
 import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder, isoDate, ceDate, PENDING_HEAD, unusedColumns, summaryDone, DONE_HEAD, SUMMARY_SHEETS, TEMPLATE_HEAD } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { pivotXml, addTable, addPivot, tableOk, dateFormatId } from "./pivot.js";
+import { readWorkbook, parseCsv, csvSep } from "../src/xlsxread.js";
+import { writeWorkbook, S as XS, DATE_FMT_ID } from "../src/xlsxstream.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
 
@@ -61,14 +63,50 @@ function sheetTable(ws, csv) {
   return { header, rows, rowNos };
 }
 
+/* ── ทางอ่านไฟล์ใหญ่ (05/12/2026 พี่ปอนด์ให้รองรับเต็มเพดาน Excel ล้านกว่าแถว) ──────────────
+   ทางเดิม SheetJS: History 200,000 แถว แนบไฟล์ 22 วิ หน้าค้างช่วงละ 2.9 วิ หน่วยความจำ 1.3 GB ล้านแถวไม่จบ
+   ทางใหม่อ่านทีละก้อน (src/xlsxread.js) ได้แถวพร้อมเลขแถว Excel แล้วทำตารางแบบเดียวกับ sheetTable ทุกอย่าง */
+function tableFrom(list, csv) {
+  const hi = list.findIndex((x) => x.v.some((v) => v != null && String(v).trim() !== ""));
+  if (hi < 0) return null;
+  const header0 = list[hi].v.map((h) => (h == null ? "" : String(h).trim()));
+  while (header0.length && header0[header0.length - 1] === "") header0.pop();
+  const keep = header0.map((h, i) => (h.toUpperCase() === "ERROR" ? -1 : i)).filter((i) => i >= 0);
+  const header = keep.map((i) => header0[i]);
+  const rows = [], rowNos = [];
+  for (let k = hi + 1; k < list.length; k++) {
+    const src = list[k].v, out = new Array(keep.length);
+    let any = false;
+    for (let j = 0; j < keep.length; j++) {
+      const v0 = src[keep[j]];
+      const v = v0 === undefined || v0 === null ? null : csv ? cellFromCsv(v0) : ceDate(v0);
+      out[j] = v;
+      if (!any && v != null && String(v).trim() !== "") any = true;
+    }
+    if (!any) continue;
+    rows.push(out); rowNos.push(list[k].r);
+  }
+  return { header, rows, rowNos };
+}
 async function readSheets(file) {
   const buf = new Uint8Array(await file.arrayBuffer());
   assertSheetBytes(buf, file);
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   if (["csv", "txt", "tsv"].includes(ext)) {
-    const wb = XLSX.read(smartDecode(buf).text, { type: "string", raw: true });
-    const t = sheetTable(wb.Sheets[wb.SheetNames[0]], true);
-    return t ? [{ name: wb.SheetNames[0], ...t }] : [];
+    const text = smartDecode(buf).text;
+    const t = tableFrom(await parseCsv(text, csvSep(text, ext)), true);
+    return t ? [{ name: "Sheet1", ...t }] : []; // ชื่อเดียวกับที่ SheetJS ตั้งให้ CSV
+  }
+  if (buf[0] === 0x50 && buf[1] === 0x4b) { // .xlsx คือ zip
+    // ‼️ อ่านไม่ได้ให้ฟ้อง ห้ามถอยไป SheetJS: SheetJS เจอชีตล้านแถวคืนชีตว่างโดยไม่เตือน ข้อมูล History หายเงียบ (05/12/2026)
+    const book = await readWorkbook(new Blob([buf]));
+    const out = [];
+    for (const sh of book) {
+      if (sh.hidden) continue;
+      const t = tableFrom(sh.rows, false);
+      if (t && t.header.length) out.push({ name: sh.name, ...t });
+    }
+    return out;
   }
   const wb = fixExcelDateSkew(await readXlsx(buf, { type: "array", cellDates: true }));
   const hidden = new Map(((wb.Workbook && wb.Workbook.Sheets) || []).map((s) => [s.name, s.Hidden | 0]));
@@ -334,7 +372,7 @@ function renderShare() {
   box.replaceChildren(el("em", {}, `งานใหม่ ${fmt(rowsNew.length)} งาน แบ่งเป็น`), ...per.map(([n, c]) => el("span", {}, el("b", {}, n), ` ${fmt(c)} งาน`)));
 }
 
-const TBL_OPEN_MAX = 20;
+const TBL_OPEN_MAX = 20, TBL_SHOW_MAX = 1000;
 function renderTable() {
   const p = S.p;
   const keyCol = findCol(p.draftHeader, COL.key);
@@ -347,17 +385,23 @@ function renderTable() {
   // ตารางแบ่งงานพับได้ (พี่ปอนด์ 05/12/2026 งานหลายร้อยแถว) ไม่เกิน 20 แถวกางไว้ เกินนั้นพับไว้ก่อน ; ถ้าคนกดเองจำไว้
   box.open = S.tblOpen ?? show.length <= TBL_OPEN_MAX;
   $("#tblCnt").textContent = `${fmt(show.length)} งาน`;
+  // พับอยู่ไม่ต้องสร้างแถว (งานใหม่หลักแสนถึงล้าน สร้างช่องเลือกทุกแถวหน้าค้าง 05/12/2026) กางเมื่อไหร่ค่อยสร้าง
+  if (!box.open) { tbl.replaceChildren(); return; }
+  const more = show.length - TBL_SHOW_MAX;
+  const shown = more > 0 ? show.slice(0, TBL_SHOW_MAX) : show;
   const { names } = people();
   const opts = (cur) => {
     const list = [...new Set([...chosen(), ...names, ...(cur ? [cur] : [])])];
     return [el("option", { value: "" }, "(ว่าง)"), ...list.map((n) => el("option", { value: n, selected: n === cur }, n))];
   };
   const head = el("tr", {}, el("th", {}, "แถว"), el("th", {}, COL.key), locCol >= 0 ? el("th", { class: "loc" }, "Location Id") : null, el("th", {}, "Assign"));
-  const body = show.map((i) => {
+  const body = shown.map((i) => {
     const row = S.res.rows[i];
     const sel = el("select", { "aria-label": `Assign แถว ${i + 2}`, onchange: (e) => { S.overrides[i] = e.target.value; tickIfPicked(e.target.value); redistribute(true); renderShare(); renderDownload(); } }, opts(row[S.p.ix.assign]));
     return el("tr", {}, el("td", {}, String(i + 2)), el("td", { class: "code" }, row[keyCol] ?? ""), locCol >= 0 ? el("td", { class: "loc" }, row[locCol] ?? "") : null, el("td", {}, sel));
   });
+  // ‼️ แถวที่เกินไม่โชว์ แต่แบ่งงานให้ครบแล้ว อยู่ในไฟล์ผลทุกแถว
+  if (more > 0) body.push(el("tr", { class: "more" }, el("td", { colspan: locCol >= 0 ? 4 : 3 }, `แสดง ${fmt(TBL_SHOW_MAX)} งานแรก อีก ${fmt(more)} งานแบ่งให้แล้วตามจำนวนด้านบน อยู่ในไฟล์ผลครบ`)));
   tbl.replaceChildren(el("thead", {}, head), el("tbody", {}, body));
 }
 
@@ -502,31 +546,47 @@ function summarySheet(sm, done) {
   return ws;
 }
 
-export async function buildFile(p, res) {
-  const wb = XLSX.utils.book_new();
-  // ไฟล์ผลเรียงคอลัมน์และใส่สีหัวแบบ Template (พี่ปอนด์ 04/12/2026) ลำดับใหม่ 05/12/2026
-  const dr = reorder(p.draftHeader, clean(res.rows), templateOrder(p.draftHeader));
-  const hi = reorder(p.historyHeader, clean(p.historyRows), templateOrder(p.historyHeader));
+/* ไฟล์ผล 5 ชีต เขียนรอบเดียวด้วยตัวเขียนทยอย (05/12/2026) แทน SheetJS แล้ว JSZip แก้ซ้ำทีละขั้น
+   วัดเดิม History 200,000 แถว 41.8 วิ หน้าค้าง 16.6 วิ (.claude/evidence/2026-12-05-cpa-scale) ; หน้าตาไฟล์เหมือนเดิมทุกอย่าง
+   คอลัมน์เรียงตาม templateOrder ด้วย map ไม่สร้างสำเนาแถว ; ข้อความที่มีแต่ช่องว่างเขียนเป็นช่องว่าง (แทน clean) */
+const XTONE = { need: XS.need, opt: XS.opt };
+function dataSheet(name, header0, rows, kind) {
+  const ord = templateOrder(header0), header = ord.map((i) => header0[i]);
+  const cols = header.map((h, c) => {
+    let n = String(h).length;
+    for (let k = 0; k < Math.min(rows.length, 2000); k++) { const v = rows[k][ord[c]]; n = Math.max(n, v == null ? 0 : v instanceof Date ? 10 : String(v).length); }
+    return Math.min(46, Math.max(9, n + 2));
+  });
+  return { name, header, rows, map: ord, cols, blankSpaces: true, autofilter: true, headStyles: needCols(kind, header).map((k) => XTONE[k]) };
+}
+function pivotFor(sh, done, lines) {
+  const H = sh.header, k = findCol(H, COL.key), a = findCol(H, COL.assign), r = findCol(H, COL.status), d = findCol(H, done ? COL.submit : "Submit Date to Draft");
+  if ([k, a, r, d].some((i) => i < 0)) return null;
+  const table = tableOk(H);
+  if (table) sh.table = { name: done ? "tblHistory" : "tblDraft" };
+  const src = table ? { table: sh.table.name } : { ref: `A1:${colName(H.length - 1)}${sh.rows.length + 1}`, sheet: sh.name };
+  const SH = done ? DONE_SUM_HEAD : SUM_HEAD;
+  return pivotXml({ header: H, rows: sh.rows, map: sh.map, source: src, rowCols: [a, d], dateCols: new Set([d]), page: { col: r, keep: done ? (key) => key !== null : (key) => key === null, seed: STATUS_CPA },
+    dataCol: k, dataName: SH[1], rowCaption: SH[0], lines, dateFmt: DATE_FMT_ID, name: done ? "PivotDone" : "PivotSummary", cacheId: done ? 2 : 1 });
+}
+const sumSheet = (name, sm, done) => ({ name, header: [COL.status, done ? "(Multiple Items)" : "(blank)"], rows: [[], done ? DONE_SUM_HEAD : SUM_HEAD, ...(sm ? sm.rows : [])], cols: [34, 26] });
+
+export async function buildFile(p, res, onProgress) {
   let sm = null, sd = null;
   try { sm = summary(p, res.rows); } catch { sm = null; } // ไม่มีคอลัมน์ Submit Date to Draft ข้ามชีตนี้ (หน้าจอบอกไว้แล้ว)
   try { sd = summaryDone(p); } catch { sd = null; } // History ไม่มี Submit Date CPA ข้ามชีตนี้
-  // ชีตเรียง Draft , Summary Pending , History , Summary Done , How to fill ; ชีตไหนข้ามได้ จึงนับเลขชีตตามจริง
-  const no = {};
-  const add = (ws, name) => { XLSX.utils.book_append_sheet(wb, ws, name); no[name] = wb.SheetNames.length; };
-  add(sheetOf(dr.header, dr.rows), "Draft");
-  if (sm) add(summarySheet(sm, false), SUMMARY_SHEETS.pending);
-  add(sheetOf(hi.header, hi.rows), "History");
-  if (sd) add(summarySheet(sd, true), SUMMARY_SHEETS.done);
-  const tones = { [no.Draft]: { head: needCols("draft", dr.header) }, [no.History]: { head: needCols("draft", hi.header) } };
+  const dr = dataSheet("Draft", p.draftHeader, res.rows, "draft");
+  const hi = dataSheet("History", p.historyHeader, p.historyRows, "draft");
+  dr.validations = dvFor(dr.header).map((v) => ({ ...v, toRow: Math.min(1048576, Math.max(5000, dr.rows.length + 1)),
+    ...(v.type === "list" ? { list: STATUS_CPA, title: "Status CPA", error: `เลือกจากรายการ ${STATUS_CPA.join(", ")}` } : { title: "วันที่", error: "กรอกเป็นวันที่ เช่น 02/12/2026" }) }));
+  const sheets = [dr];
+  if (sm) { const s2 = sumSheet(SUMMARY_SHEETS.pending, sm, false); s2.pivot = pivotFor(dr, false, 1 + sm.rows.length); if (!s2.pivot) delete s2.pivot; sheets.push(s2); }
+  sheets.push(hi);
+  if (sd) { const s4 = sumSheet(SUMMARY_SHEETS.done, sd, true); s4.pivot = pivotFor(hi, true, 1 + sd.rows.length); if (!s4.pivot) delete s4.pivot; sheets.push(s4); }
   // ชีต How to fill แบบเดียวกับ Template (พี่ปอนด์ 04/12/2026) อยู่ท้ายสุด ตัวอ่านข้ามเพราะไม่มีคอลัมน์ Contract Code ในหัว
-  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft", dr.header));
-  rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
-  add(rs, "How to fill");
-  let u8 = new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true }));
-  u8 = await addValidation(await styleHeaders(u8, {}, tones), { 1: dvFor(dr.header) });
-  if (sm) u8 = await addSummaryPivot(u8, { header: dr.header, rows: dr.rows, sheetNo: no[SUMMARY_SHEETS.pending], lines: 1 + sm.rows.length, done: false });
-  if (sd && no.History === 3) u8 = await addSummaryPivot(u8, { header: hi.header, rows: hi.rows, sheetNo: no[SUMMARY_SHEETS.done], lines: 1 + sd.rows.length, done: true });
-  return u8;
+  const rs = rulesSheet("draft", dr.header);
+  sheets.push({ name: "How to fill", header: rs[0], rows: rs.slice(1), cols: [26, 10, 30, 26] });
+  return writeWorkbook(sheets, { onProgress });
 }
 
 /* รูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เผื่ออยากได้รูปวันที่ชนไฟล์) วาดเองบน canvas ไม่ต้องพึ่งไลบรารีจับภาพหน้าจอ
@@ -623,8 +683,8 @@ async function download() {
   const btn = $("#dl");
   btn.disabled = true;
   try {
-    const bytes = await buildFile(S.p, S.res);
-    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const blob = await buildFile(S.p, S.res, (k, n) => { $("#dlText").textContent = `กำลังเขียนไฟล์ ${Math.round((100 * k) / n)}%`; });
+    renderDownload();
     const a = el("a", { href: URL.createObjectURL(blob), download: outName(S.p.today) });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -666,6 +726,7 @@ const addName = () => {
 $("#addName").addEventListener("click", addName);
 // คนกดพับหรือกางตารางแบ่งงานเอง จำไว้ ไม่ให้วาดใหม่แล้วเด้งกลับ (พี่ปอนด์ 05/12/2026)
 $("#tblBox > summary").addEventListener("click", () => { S.tblOpen = !$("#tblBox").open; });
+$("#tblBox").addEventListener("toggle", () => { if ($("#tblBox").open && !$("#tbl").children.length && S.p) renderTable(); }); // กางแล้วค่อยสร้างแถว
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 $("#dl").addEventListener("click", download);
 $("#tpl").addEventListener("click", downloadTemplate);

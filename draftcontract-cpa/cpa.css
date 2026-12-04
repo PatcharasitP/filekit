@@ -161,3 +161,4 @@ details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2
 #tblBox{margin-top:14px}
 #tblBox[open]>.tblwrap{margin-top:10px;max-height:min(70vh,640px);overflow:auto}
 .tblwrap thead th{position:sticky;top:0;z-index:1;background:var(--soft);box-shadow:0 1px 0 var(--line)}
+.tbl tr.more td{color:var(--muted);font-size:13px;text-align:center;background:var(--soft)} /* แถวบอกว่ามีงานที่ไม่ได้โชว์ (05/12/2026) */

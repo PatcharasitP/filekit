@@ -80,6 +80,7 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
       if (a != null) { const n = String(a).trim(); nameCount.set(n, (nameCount.get(n) || 0) + 1); }
       if (k == null) { if (src.rank === 0 && row.some((v) => !isBlank(v))) skippedBlankDraft++; return; }
       if (src.rank === 0) seen.set(k, (seen.get(k) || 0) + 1);
+      if (!taskKeys.has(k)) return; // จับคู่เฉพาะรหัสที่อยู่ใน taskList (History ล้านแถวไม่ต้องเก็บคู่ทุกรหัส 05/12/2026)
       const cand = { src, row, i, rank: src.rank, has: a != null };
       if (better(cand, best.get(k))) best.set(k, cand);
     });
@@ -126,10 +127,14 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
   let moved = 0, keptHistory = 0;
   for (const src of ordered) {
     const map = src.s.header.map((h) => findCol(historyHeader, h));
+    // History เดิมที่คอลัมน์เรียงตรงกันอยู่แล้ว ใช้แถวเดิมเลย ไม่สร้างสำเนา (ล้านแถวคือหลายร้อย MB 05/12/2026)
+    // แก้แค่ช่อง Moved Out Round ซึ่งคำนวณใหม่ทุกรอบ ; ช่องที่ไม่มีในแถวอ่านได้ undefined ทุกที่ถือเป็นว่าง
+    const same = src.rank === 1 && map.every((j, c) => j === c);
     for (const row of src.s.rows) {
       const k = normKey(row[src.key]);
       if (k == null) continue;
       if (src.rank === 0 && taskKeys.has(k)) continue;
+      if (same) { historyRows.push(row); keptHistory++; continue; }
       const out = new Array(historyHeader.length).fill(null);
       map.forEach((j, c) => { if (j >= 0) out[j] = row[c] ?? null; });
       if (src.rank === 0) { out[movedCol] = today; moved++; } else keptHistory++;

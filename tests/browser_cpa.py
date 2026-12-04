@@ -432,10 +432,26 @@ with sync_playwright() as pw:
     put(page, "#dropTask", TASKB)
     page.wait_for_function("() => document.querySelector('#tblCnt').textContent.includes('29')", timeout=10000)
     ck("งานใหม่ 29 แถว ตารางแบ่งงานพับไว้ก่อน แต่บรรทัดแบ่งงานรายคนยังเห็น", (page.evaluate("document.querySelector('#tblBox').open"), page.is_visible("#share")), (False, True))
+    ck("พับอยู่ยังไม่สร้างแถว (งานหลักแสนจะไม่ค้าง 05/12/2026)", page.locator("#tbl tbody tr").count(), 0)
     page.click("#tblBox > summary")
     ck("กดแล้วกาง ตารางเลื่อนในกล่อง หัวตารางค้างด้านบน", (page.evaluate("document.querySelector('#tblBox').open"), page.evaluate("getComputedStyle(document.querySelector('#tbl thead th')).position"), page.evaluate("(() => { const w = document.querySelector('.tblwrap'); return w.scrollHeight > w.clientHeight; })()")), (True, "sticky", True))
     page.locator("#people input").first.click(); page.locator("#people input").first.click()
     ck("ติ๊กชื่อแล้ววาดตารางใหม่ ยังกางอยู่ตามที่กดเอง", page.evaluate("document.querySelector('#tblBox').open"), True)
+    ck("กางแล้วสร้างครบ 29 แถว", page.locator("#tbl tbody tr").count(), 29)
+    # งานใหม่ 1,205 แถว (เกิน 1,000) โชว์ 1,000 แถวแรก บอกจำนวนที่เหลือ ไฟล์ผลมีครบ
+    for n in range(26, 1206):
+        r = [""] * len(_h); r[0] = code("Q", n); r[_sd] = "2026-12-01"; _rows.append(r)
+    TASKC = TMP / "big2" / "taskList.csv"; TASKC.parent.mkdir(exist_ok=True)   # ‼️ path ใหม่ ใส่ path เดิมซ้ำเบราว์เซอร์ไม่ส่งเหตุการณ์เปลี่ยนไฟล์
+    with open(TASKC, "w", newline="", encoding="utf-8-sig") as f: csv.writer(f).writerows(_rows)
+    put(page, "#dropTask", TASKC)
+    page.wait_for_function("() => document.querySelector('#tblCnt').textContent.includes('1,209')", timeout=20000)
+    if not page.evaluate("document.querySelector('#tblBox').open"): page.click("#tblBox > summary")
+    page.wait_for_function("() => document.querySelectorAll('#tbl tbody tr').length > 0", timeout=20000)
+    ck("งาน 1,209 แถว โชว์ 1,000 แถวแรกกับแถวบอกที่เหลือ 209 งาน", (page.locator("#tbl tbody tr select").count(), " ".join(page.inner_text("#tbl tr.more").split()) if page.locator("#tbl tr.more").count() else None), (1000, "แสดง 1,000 งานแรก อีก 209 งานแบ่งให้แล้วตามจำนวนด้านบน อยู่ในไฟล์ผลครบ"))
+    _, _outb = download(page)
+    _wb = openpyxl.load_workbook(_outb, read_only=True); _ws = _wb["Draft"]; _hd = [c.value for c in next(_ws.iter_rows(max_row=1))]; _ai = _hd.index("Assign")
+    _cnt = sum(1 for r in _ws.iter_rows(min_row=2, values_only=True) if str(r[0]).startswith("ZZXQ") and r[_ai])
+    ck("ไฟล์ผลมีงานใหม่ครบ 1,180 แถวของชุด Q และทุกแถวมีคนรับ", _cnt, 1180)
 
     print("\n━━ ⑥ค taskList ปี พ.ศ. แบบไฟล์จริงจาก SMT (2569-12-02) แปลงเป็น ค.ศ. (พี่ปอนด์สั่ง 04/12/2026) ━━")
     _rb = list(csv.reader(open(TASK, encoding="utf-8-sig")))

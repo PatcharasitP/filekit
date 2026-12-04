@@ -37,11 +37,11 @@ function itemKey(v, dateField) {
 /** รายการของคอลัมน์ที่เป็นแกน: ค่าไม่ว่างตามลำดับที่เจอ แล้วช่องว่างท้ายสุด (ลำดับนี้คือเลข x ทุกที่) */
 // Excel ถือข้อความที่ต่างกันแค่ตัวพิมพ์เล็กใหญ่เป็นรายการเดียวกัน (Done กับ done) แยกเป็นสองรายการแล้ว Excel เปิดไฟล์ไม่ได้ (เจอจากไฟล์จริง 04/12/2026)
 const fold = (k, dateField) => (k === null || dateField ? k : k.toLowerCase());
-export function axisItems(rows, col, dateField) {
+export function axisItems(rows, col, dateField, get = (r, c) => r[c]) {
   const keys = [], at = new Map();
   let blank = false;
   for (const r of rows) {
-    const k = itemKey(r[col], dateField);
+    const k = itemKey(get(r, col), dateField);
     if (k === null) { blank = true; continue; }
     const f = fold(k, dateField);
     if (!at.has(f)) { at.set(f, keys.length); keys.push(k); }
@@ -65,10 +65,10 @@ function sharedAxis(it, dateField) {
 }
 
 /** คอลัมน์ที่ไม่ได้เป็นแกน: ไม่มีรายการ ค่าอยู่ใน records ตรง ๆ ; ธงชนิดต้องตรงกับค่าที่มีจริง */
-function sharedPlain(rows, col) {
+function sharedPlain(rows, col, get) {
   let str = false, num = false, int = true, date = false, blank = false, lo = Infinity, hi = -Infinity, dlo = null, dhi = null;
   for (const r of rows) {
-    const v = r[col];
+    const v = get(r, col);
     if (isBlank(v)) blank = true;
     else if (isDate(v)) { date = true; if (!dlo || v < dlo) dlo = v; if (!dhi || v > dhi) dhi = v; }
     else if (typeof v === "number" && isFinite(v)) { num = true; if (!Number.isInteger(v)) int = false; lo = Math.min(lo, v); hi = Math.max(hi, v); }
@@ -101,8 +101,10 @@ function plainValue(v) {
  */
 export function pivotXml(spec) {
   const { header, rows, rowCols, dateCols = new Set(), page = null, dataCol, dataName, rowCaption, name = "PivotSummary", cacheId = 1, dateFmt = 14 } = spec;
+  // spec.map = ตำแหน่งคอลัมน์ในแถวต้นทางของแต่ละคอลัมน์ใน header (ไม่ต้องสร้างสำเนาแถวทั้งตารางเพื่อเรียงคอลัมน์ 05/12/2026)
+  const get = spec.map ? (r, c) => r[spec.map[c]] : (r, c) => r[c];
   const used = new Map();
-  for (const c of [...rowCols, ...(page ? [page.col] : [])]) used.set(c, axisItems(rows, c, dateCols.has(c)));
+  for (const c of [...rowCols, ...(page ? [page.col] : [])]) used.set(c, axisItems(rows, c, dateCols.has(c), get));
   // ตัวกรองที่ติ๊กช่องว่าง ต้องมีรายการช่องว่างเสมอแม้ไม่มีแถวว่าง (วันที่ทำครบทุกงาน) ไม่งั้นทุกรายการถูกซ่อน
   // Excel ห้ามซ่อนหมดจึงโชว์ทุกแถวแทน ยอดงานค้างกลายเป็นยอดทั้งหมด (เจอจาก Excel จริง 04/12/2026)
   // ตัวกรองแบบเอาเฉพาะที่มีค่า (สรุป History 05/12/2026) ก็ใส่รายการช่องว่างไว้ซ่อนล่วงหน้า แถวว่างที่ทีมเพิ่มทีหลังจะไม่หลุดเข้ายอด
@@ -113,11 +115,11 @@ export function pivotXml(spec) {
   // records = false (ค่าตั้งต้น): ไม่เก็บสำเนาข้อมูลใน cache ให้ Excel อ่านจาก Table ใหม่ตอนเปิด (refreshOnLoad) คอลัมน์ที่ไม่ใช่แกนจึงไม่ต้องเดาชนิดแทน Excel
   // (ไฟล์จริงมีเลข 0 ในคอลัมน์วันที่ที่ Excel ถือเป็นวันที่ และข้อความยาวเกิน 255 ตัวที่ต้องบอก longText เดาพลาดแล้ว Excel เปิดไม่ได้ 04/12/2026)
   const keep = !!spec.records;
-  const fields = header.map((h, c) => `<cacheField name="${esc(h)}" numFmtId="${dateCols.has(c) ? dateFmt : 0}">${used.has(c) ? sharedAxis(used.get(c), dateCols.has(c)) : keep ? sharedPlain(rows, c) : "<sharedItems/>"}</cacheField>`);
+  const fields = header.map((h, c) => `<cacheField name="${esc(h)}" numFmtId="${dateCols.has(c) ? dateFmt : 0}">${used.has(c) ? sharedAxis(used.get(c), dateCols.has(c)) : keep ? sharedPlain(rows, c, get) : "<sharedItems/>"}</cacheField>`);
   const src = spec.source.table ? `<worksheetSource name="${esc(spec.source.table)}"/>` : `<worksheetSource ref="${spec.source.ref}" sheet="${esc(spec.source.sheet)}"/>`;
   const cache = `${HEAD}<pivotCacheDefinition xmlns="${NS}" xmlns:r="${NS_R}"${keep ? ' r:id="rId1"' : ""} refreshOnLoad="1"${keep ? "" : ' saveData="0"'} createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="${rows.length}"><cacheSource type="worksheet">${src}</cacheSource><cacheFields count="${header.length}">${fields.join("")}</cacheFields></pivotCacheDefinition>`;
-  const rec = rows.map((r) => `<r>${header.map((_, c) => (used.has(c) ? `<x v="${used.get(c).of(r[c])}"/>` : plainValue(r[c]))).join("")}</r>`).join("");
-  const records = `${HEAD}<pivotCacheRecords xmlns="${NS}" xmlns:r="${NS_R}" count="${rows.length}">${rec}</pivotCacheRecords>`;
+  // สำเนาข้อมูลใน cache ทำเฉพาะตอนขอ (keep) เดิมสร้างทุกครั้งแล้วทิ้ง ล้านแถวคือสตริงหลายร้อย MB เปล่า ๆ
+  const records = keep ? `${HEAD}<pivotCacheRecords xmlns="${NS}" xmlns:r="${NS_R}" count="${rows.length}">${rows.map((r) => `<r>${header.map((_, c) => (used.has(c) ? `<x v="${used.get(c).of(get(r, c))}"/>` : plainValue(get(r, c)))).join("")}</r>`).join("")}</pivotCacheRecords>` : null;
   const pf = header.map((_, c) => {
     if (used.has(c)) {
       const it = used.get(c), n = it.keys.length + (it.blank ? 1 : 0);
@@ -134,7 +136,7 @@ export function pivotXml(spec) {
   const lines = Math.max(2, spec.lines || 2);
   const pageXml = page ? `<pageFields count="1"><pageField fld="${page.col}" hier="-1"/></pageFields>` : "";
   const table = `${HEAD}<pivotTableDefinition xmlns="${NS}" name="${esc(name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" outline="1" outlineData="1" multipleFieldFilters="0" rowHeaderCaption="${esc(rowCaption)}"><location ref="${at}:${colLetter(col0(at) + 1)}${row0(at) + lines - 1}" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"${page ? ' rowPageCount="1" colPageCount="1"' : ""}/><pivotFields count="${header.length}">${pf.join("")}</pivotFields><rowFields count="${rowCols.length}">${rowCols.map((c) => `<field x="${c}"/>`).join("")}</rowFields><rowItems count="1"><i t="grand"><x/></i></rowItems><colItems count="1"><i/></colItems>${pageXml}<dataFields count="1"><dataField name="${esc(dataName)}" fld="${dataCol}" subtotal="count" baseField="0" baseItem="0"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
-  return { cache, records: keep ? records : null, table };
+  return { cache, records, table };
 }
 const col0 = (a) => { const m = /^([A-Z]+)/.exec(a)[1]; let n = 0; for (const ch of m) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
 const row0 = (a) => Number(/(\d+)$/.exec(a)[1]);

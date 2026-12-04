@@ -172,7 +172,7 @@ with sync_playwright() as pw:
     ck("ติ๊กชื่อหรือเปลี่ยนคนแล้วยังกางอยู่ ไม่พับกลับเอง", page.is_visible("#s2 table.per"), True)
     ck("มีตารางงานรายคนในขั้นสรุป", page.locator("#s2 table.per").count(), 1)
     if page.locator("#s2 table.per").count():
-        ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ", "วันเข้า Draft"])
+        ck("หัวตาราง", page.locator("#s2 table.per th").all_inner_texts(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ", "วันที่เข้า Draft"])
         prow = [r.split("\t") for r in page.locator("#s2 table.per tbody tr:not(.day)").all_inner_texts()]
         # พี่ปอนด์ 04/12/2026 "ไม่ต้องมีรวมก็ได้ เพราะ CARD โชว์อยู่แล้ว" ยอดรายคนบวกกันต้องเท่าการ์ดแทน
         ck("ไม่มีแถวรวม", [r[0] for r in prow if r[0].strip() == "รวม"], [])
@@ -182,7 +182,7 @@ with sync_playwright() as pw:
     ck("ไม่มีปุ่มกาง ไม่มีแถวย่อย", (page.locator("#s2 table.per button.who").count(), page.locator("#s2 table.per tr.day").count()), (0, 0))
     _cells = page.locator("#s2 table.per tbody tr").evaluate_all("trs => trs.map(t => [t.cells[3].innerText.trim(), [...t.cells[4].querySelectorAll('.dchip')].map(c => c.innerText.replace(/\\s+/g, ' ').trim())])")
     ck("ทุกแถวมีคอลัมน์ที่ 5", page.locator("#s2 table.per tbody tr").evaluate_all("trs => trs.every(t => t.cells.length === 5)"), True)
-    ck("ป้ายวันเป็น dd/mm/yyyy พร้อมจำนวนงาน", all(re.fullmatch(r"(\d\d/\d\d/\d{4}|ไม่มีวันเข้า Draft) \d+ งาน", t) for _, cs in _cells for t in cs) and any(cs for _, cs in _cells), True)
+    ck("ป้ายวันเป็น dd/mm/yyyy พร้อมจำนวนงาน", all(re.fullmatch(r"(\d\d/\d\d/\d{4}|ไม่มีวันที่เข้า Draft) \d+ งาน", t) for _, cs in _cells for t in cs) and any(cs for _, cs in _cells), True)
     ck("ยอดป้ายวันของแต่ละคนรวมเท่ายังไม่ทำของคนนั้น", all(sum(int(t.split()[-2]) for t in cs) == int(n) for n, cs in _cells), True)
     ck("คนที่ไม่มีงานค้าง คอลัมน์สุดท้ายว่าง", all((int(n) == 0) == (len(cs) == 0) for n, cs in _cells), True)
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
@@ -280,6 +280,7 @@ with sync_playwright() as pw:
     put(page, "#dropDraft", out)
     page.wait_for_function("() => document.querySelector('#chips .chip .n') && document.querySelectorAll('#chips .chip .n')[1].textContent.trim() === '0'", timeout=10000)
     ck("รอบสอง แถว งานเก่า ใหม่ ยังไม่ทำ History Reject", chips(page), ["12", "0", "12", "1", "11", "3"])
+    ck("ไม่มีงานใหม่ บรรทัดแบ่งงานเขียนสั้น ๆ (พี่ปอนด์ 04/12/2026 \"วันนี้ไม่มีงานใหม่ แค่นี้พอ\")", page.inner_text("#share").strip(), "วันนี้ไม่มีงานใหม่")
     name2, out2 = download(page)
     wb2 = openpyxl.load_workbook(out2)
     h2, r2 = rows_of(wb2["Draft"])
@@ -362,7 +363,7 @@ with sync_playwright() as pw:
             page.click("#img")
         d.value.save_as(SHOTS / "cpa_day_many.png")
         _ct = page.evaluate("() => window.__ct")
-        ck("รูปมีหัว วันเข้า Draft และมีทุกวันของคนที่ค้างหลายวัน", ("วันเข้า Draft" in _ct, all(any(t.startswith(c.split()[0]) for t in _ct) for c in _c1)), (True, True))
+        ck("รูปมีหัว วันที่เข้า Draft และมีทุกวันของคนที่ค้างหลายวัน", ("วันที่เข้า Draft" in _ct, all(any(t.startswith(c.split()[0]) for t in _ct) for c in _c1)), (True, True))
 
     print("\n━━ ⑦ taskList เป็น .xlsx ก็ได้ผลเดียวกัน ━━")
     put(page, "#dropTask", TASKX)

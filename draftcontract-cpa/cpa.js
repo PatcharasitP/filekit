@@ -243,7 +243,7 @@ function renderSummary() {
 
 // ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป, คนในรายชื่อที่ยังไม่มีงานขึ้นเป็นศูนย์
 const PER_HEAD = ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"];
-const DAY_HEAD = "แยกวันส่ง Draft", DAY_MAX = 3;
+const DAY_HEAD = "วันเข้า Draft", DAY_MAX = 3;   // มาจากคอลัมน์ Submit Date to Draft คือวันที่งานเข้ากล่อง Draft (พี่ปอนด์ถามคำ 04/12/2026 ฟ้าเสนอคำนี้)
 function perTable(rep) {
   if (!rep.people.length) return null;
   const num = (v, cls) => el("td", { class: "num" + (v && cls ? " " + cls : "") }, fmt(v));
@@ -253,7 +253,7 @@ function perTable(rep) {
   /* วันเยอะ: โชว์ 3 วันเก่าสุดก่อน (ค้างนานสุดควรรีบสุด) ต่อด้วยปุ่ม +N วัน กดแล้วกางครบในช่องเดิม (ฟ้าเสนอ พี่ปอนด์ตกลง 04/12/2026)
      ตารางวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำคนที่กางไว้ใน S.dayAll */
   const all = (S.dayAll ||= new Set());
-  const chip = (x) => el("span", { class: "dchip" }, x.day ? dmy(x.day) : "ไม่มีวันส่ง Draft", " ", el("b", {}, `${fmt(x.n)} งาน`));
+  const chip = (x) => el("span", { class: "dchip" }, x.day ? dmy(x.day) : "ไม่มีวันเข้า Draft", " ", el("b", {}, `${fmt(x.n)} งาน`));
   const days = (o) => {
     const ds = o.days || [], open = all.has(o.name), shown = open ? ds : ds.slice(0, DAY_MAX);
     const more = ds.length > DAY_MAX ? el("button", { type: "button", class: "dmore", "aria-expanded": String(open), onclick: () => { if (open) all.delete(o.name); else all.add(o.name); renderSummary(); } },
@@ -524,7 +524,7 @@ async function drawDay(rep) {
      จัดป้ายก่อนวาด เพราะต้องรู้ความสูงรูปก่อนสร้าง canvas */
   const DX = P + IN * 0.58, DW = W - P - 16 - DX, CH = 26, CG = 6;
   const mg = document.createElement("canvas").getContext("2d");
-  const cwOf = (x) => { mg.font = `400 13px ${FONT}`; const a = mg.measureText(x.day ? dmy(x.day) + " " : "ไม่มีวันส่ง Draft ").width; mg.font = `700 13px ${FONT}`; return a + mg.measureText(`${fmt(x.n)} งาน`).width + 20; };
+  const cwOf = (x) => { mg.font = `400 13px ${FONT}`; const a = mg.measureText(x.day ? dmy(x.day) + " " : "ไม่มีวันเข้า Draft ").width; mg.font = `700 13px ${FONT}`; return a + mg.measureText(`${fmt(x.n)} งาน`).width + 20; };
   const lay = rep.people.map((o) => { let cx = 0, ln = 0; const at = (o.days || []).map((x) => { const w = cwOf(x); if (cx && cx + w > DW) { cx = 0; ln++; } const r = { x, cx, ln, w }; cx += w + CG; return r; }); return { at, lines: at.length ? ln + 1 : 1 }; });
   const rowH = lay.map((l) => Math.max(ROW, l.lines * (CH + CG) + 14 - CG));
   const H = 96 + 112 + 64 + 56 + ROW + rowH.reduce((a, h) => a + h, 0) + 64;   // ไม่มีแถวรวมแล้ว (พี่ปอนด์ 04/12/2026)
@@ -570,7 +570,7 @@ async function drawDay(rep) {
     for (const c of lay[i].at) {
       const cx = DX + c.cx, cy = yy + 7 + c.ln * (CH + CG);
       box(g, cx, cy, c.w, CH, 13, C.card, C.line);
-      const lead = c.x.day ? dmy(c.x.day) + " " : "ไม่มีวันส่ง Draft ";
+      const lead = c.x.day ? dmy(c.x.day) + " " : "ไม่มีวันเข้า Draft ";
       text(g, lead, cx + 10, cy + 18, { size: 13 });
       g.font = `400 13px ${FONT}`;
       text(g, `${fmt(c.x.n)} งาน`, cx + 10 + g.measureText(lead).width, cy + 18, { size: 13, weight: 700, color: C.red });

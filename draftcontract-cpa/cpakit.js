@@ -284,6 +284,12 @@ export const RULES = {
 export function checkFile(kind, header, rows, rowNos = null) {
   const rules = RULES[kind] || [];
   const missing = rules.filter((r) => r.haveCol && findCol(header, r.col) < 0).map((r) => r.col);
+  // คอลัมน์คู่ (Status CPA กับ Submit Date CPA) มีคอลัมน์หนึ่งต้องมีอีกคอลัมน์ ไม่งั้นค่าที่อยู่ในคอลัมน์ชื่อไม่ตรงหายเงียบ (พี่ปอนด์เจอ 04/12/2026)
+  for (const r of rules.filter((x) => x.pair)) {
+    const a = findCol(header, r.col) >= 0, b = findCol(header, r.pair) >= 0;
+    if (a && !b) missing.push(r.pair);
+    if (b && !a) missing.push(r.col);
+  }
   const errors = [];
   if (!missing.length) {
     for (const r of rules) {

@@ -305,6 +305,9 @@ run("checkFile", () => {
     [7, "Submit Date CPA ต้องเป็นวันที่ (dd/mm/yyyy) หรือเว้นว่าง"],
     [8, "Submit Date CPA ต้องเป็นวันที่ (dd/mm/yyyy) หรือเว้นว่าง"]]);
   ck("ไฟล์ไม่มีสองคอลัมน์นี้ ไม่ตรวจคู่", chk("draft", ["Contract Code", "Assign", "Date Assign"], [[code("A", 1), null, null]]).errors.length, 0);
+  // พี่ปอนด์เจอ 04/12/2026: ชนแล้ว Status CPA มา แต่ Submit Date CPA ไม่มา ; ฟ้าลองซ้ำได้เมื่อคอลัมน์วันที่ชื่อไม่ตรง (Submit Date) ตัวตรวจคู่ข้ามไปเงียบ ๆ
+  ck("มี Status CPA แต่ไม่มีคอลัมน์ Submit Date CPA = ขาดคอลัมน์ ตีกลับ", chk("draft", ["Contract Code", "Assign", "Date Assign", "Status CPA", "Submit Date"], [[code("A", 1), null, null, "Done", d(2026, 12, 2)]]).missing, ["Submit Date CPA"]);
+  ck("มี Submit Date CPA แต่ไม่มีคอลัมน์ Status CPA = ขาดคอลัมน์ ตีกลับ", chk("draft", ["Contract Code", "Assign", "Date Assign", "Submit Date CPA"], [[code("A", 1), null, null, d(2026, 12, 2)]]).missing, ["Status CPA"]);
   const rs = need("rulesSheet")("draft");
   const rh = need("rulesSheet")("draft", ["Contract Code", "Start Date", "Head DQM Date", "Status CPA"]);
   ck("ส่งหัวมา ไล่ทุกคอลัมน์ตามหัว เดาชนิดจากชื่อ (template)", rh.slice(1).map((r) => r.slice(0, 3)), [["Contract Code", "Yes", "Text"], ["Start Date", "No", "Date (dd/mm/yyyy)"], ["Head DQM Date", "No", "Text"], ["Status CPA", "No", "List (Back to Draft, Cancel, Done, Reject, Remark), fill with Submit Date CPA"]]);

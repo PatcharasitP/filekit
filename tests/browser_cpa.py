@@ -538,6 +538,12 @@ with sync_playwright() as pw:
         (2, "Row 2: Status CPA กับ Submit Date CPA ต้องกรอกทั้งคู่ หรือเว้นว่างทั้งคู่"),
         (4, "Row 4: Status CPA กับ Submit Date CPA ต้องกรอกทั้งคู่ หรือเว้นว่างทั้งคู่"),
         (5, "Row 5: Submit Date CPA ต้องเป็นวันที่ (dd/mm/yyyy) หรือเว้นว่าง")])
+    # พี่ปอนด์เจอ 04/12/2026 ชนแล้ว Status CPA มา Submit Date CPA ไม่มา : คอลัมน์วันที่ชื่อไม่ตรง เคยผ่านเงียบ ๆ วันที่หาย
+    _rw = openpyxl.load_workbook(DRAFT); _rs = _rw[_rw.sheetnames[0]]
+    _rs.cell(row=1, column=[c.value for c in _rs[1]].index("Submit Date CPA") + 1, value="Submit Date")
+    _ren = _REAL / "draftContract_renamed.xlsx"; _rw.save(_ren)
+    put(page, "#dropDraft", _ren)
+    ck("คอลัมน์ Submit Date CPA ชื่อไม่ตรง ตีกลับบอกชื่อคอลัมน์ที่ขาด ไม่ปล่อยวันที่หายเงียบ", (page.get_attribute("#dropDraft", "class").split().count("bad"), "Submit Date CPA" in page.inner_text("#err"), page.is_visible("#s2")), (1, True, False))
     put(page, "#dropDraft", DRAFT)
     ck("ใส่ไฟล์ที่ถูกแทน ผลขึ้น", (page.is_visible("#err"), page.is_visible("#s2")), (False, True))
 

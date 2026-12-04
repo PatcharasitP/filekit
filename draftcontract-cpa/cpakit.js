@@ -325,7 +325,9 @@ export const outName = (d) => `draftContract ${pad2(d.getDate())}-${pad2(d.getMo
 
 /* ข้อมูลรูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เก็บรูปวันที่ชนไฟล์) ตัวเลขชุดเดียวกับการ์ดบนหน้าเว็บ
    people = คนที่มีชื่อใน Assign ของไฟล์ผล: งานใหม่วันนี้ , งานทั้งหมด , ยังไม่ทำ (Remark CPA ว่าง) */
-export function dayReport(p, rows) {
+/* names = รายชื่อในขั้นแบ่งงาน (ไม่บังคับ) คนในรายชื่อที่ไม่มีงานเลยขึ้นเป็นแถวศูนย์ท้ายตาราง
+   พี่ปอนด์ 04/12/2026 "งานรายคนควรขึ้น 10" รายชื่อ 10 คน แต่คน 0 งานหายจากงานรายคน */
+export function dayReport(p, rows, names = []) {
   const { ix } = p;
   const blank = (v) => v == null || String(v).trim() === "";
   const pending = rows.filter((r) => blank(r[ix.remark])).length;
@@ -349,6 +351,10 @@ export function dayReport(p, rows) {
     }
     per.set(name, o);
   });
+  for (const n of names) {
+    const name = n == null ? "" : String(n).trim();
+    if (name && !per.has(name)) per.set(name, { name, new: 0, total: 0, pending: 0, byDay: new Map() });
+  }
   for (const o of per.values()) {
     o.days = [...o.byDay].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
     o.oldest = o.days.length && o.days[0].day ? o.days[0].day : null;

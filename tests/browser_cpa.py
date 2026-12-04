@@ -183,13 +183,17 @@ with sync_playwright() as pw:
     ck("ยังไม่กาง ไม่เห็นแถววัน", page.locator("#s2 table.per tr.day:visible").count(), 0)
     if _pb.count():
         _pb.first.click()
-        _dr = [r.split("\t") for r in page.locator("#s2 table.per tr.day:visible").all_inner_texts()]
         _me = next(r for r in prow[:-1] if int(r[3]) > 0)
-        ck("กดแล้วกาง ปุ่มบอกว่ากางอยู่", (_pb.first.get_attribute("aria-expanded"), len(_dr) > 0), ("true", True))
-        ck("แถววันบอกวันส่ง Draft แบบ dd/mm/yyyy", all(re.fullmatch(r"ส่ง Draft \d\d/\d\d/\d{4}|ไม่มีวันส่ง Draft", r[0].strip()) for r in _dr), True)
-        ck("ยอดแถววันรวมเท่ายังไม่ทำของคนนั้น", sum(int(r[-1]) for r in _dr), int(_me[3]))
+        # พี่ปอนด์ 04/12/2026 "มันดูแล้วแอบงงมาก" แถววันเดิมเป็นแถวตารางที่ตัวเลขไปอยู่ใต้หัว ยังไม่ทำ ช่องอื่นว่าง ดูเหมือนคนอีกคน
+        # กางแล้วต้องเป็นแถบเดียวเต็มแถว บอกว่าแยกยอดยังไม่ทำของใคร แล้วเป็นป้ายวันที่พร้อมจำนวน
+        _dv = page.locator("#s2 table.per tr.day:visible")
+        ck("กดแล้วกาง ปุ่มบอกว่ากางอยู่ ได้แถบเดียวเต็มแถว", (_pb.first.get_attribute("aria-expanded"), _dv.count(), _dv.first.locator("td").count(), _dv.first.locator("td").first.get_attribute("colspan")), ("true", 1, 1, "4"))
+        ck("แถบบอกว่าเป็นยอดยังไม่ทำแยกวันส่ง Draft", " ".join(_dv.first.locator(".dl").inner_text().split()), f"ยังไม่ทำ {_me[3]} งาน แยกตามวันส่ง Draft")
+        _dr = [" ".join(t.split()) for t in _dv.first.locator(".dchip").all_inner_texts()]
+        ck("ป้ายวันเป็น dd/mm/yyyy พร้อมจำนวนงาน", (len(_dr) > 0, all(re.fullmatch(r"(\d\d/\d\d/\d{4}|ไม่มีวันส่ง Draft) \d+ งาน", t) for t in _dr)), (True, True))
+        ck("ยอดป้ายวันรวมเท่ายังไม่ทำของคนนั้น", sum(int(t.split()[-2]) for t in _dr), int(_me[3]))
         page.locator("#people input").first.click(); page.locator("#people input").first.click()
-        ck("ติ๊กชื่อแล้วตารางวาดใหม่ ยังกางคนเดิมอยู่", page.locator("#s2 table.per tr.day:visible").count(), len(_dr))
+        ck("ติ๊กชื่อแล้วตารางวาดใหม่ ยังกางคนเดิมอยู่", page.locator("#s2 table.per tr.day:visible").count(), 1)
         page.locator("#s2 table.per tbody button.who").first.click()
         ck("กดอีกครั้งพับกลับ", page.locator("#s2 table.per tr.day:visible").count(), 0)
     ck("มีปุ่มโหลดรูปสรุป (พี่ปอนด์ 04/12/2026)", page.locator("#img").count(), 1)
@@ -304,7 +308,28 @@ with sync_playwright() as pw:
     ck("6 งานที่ต้องแบ่ง 4 คน ฟ้าได้ 1 หรือ 2 งาน รวมทุกคนยัง 12", (tot["ฟ้า"] in (1, 2), sum(tot.values())), (True, 12))
     page.click("#people button[aria-label='เอาชื่อ ฟ้า ออก']")
     ck("เอาชื่อออกแล้วหาย", page.locator("#people input[value='ฟ้า']").count(), 0)
-    ck("ชื่อที่มาจากไฟล์ไม่มีปุ่มเอาออก", page.locator("#people button").count(), 0)
+    # พี่ปอนด์ 04/12/2026 "เอาชื่อออกได้คนเดียวนิ ไม่ทำให้กดได้หลายคนหล่ะ" ทุกชื่อต้องมีปุ่มเอาออก รวมชื่อที่มาจากไฟล์
+    ck("ทุกชื่อมีปุ่มเอาออก รวมชื่อที่มาจากไฟล์", page.locator("#people .person .x").count(), page.locator("#people .person").count())
+    # พี่ปอนด์ 04/12/2026 "งานรายคนควรขึ้น 10" คนในรายชื่อที่ 0 งานต้องขึ้นในงานรายคนด้วย
+    page.fill("#newName", "เมฆ")
+    page.press("#newName", "Enter")
+    page.uncheck("#people input[value='เมฆ']")
+    page.wait_for_timeout(300)
+    ck("เมฆไม่ได้ติ๊ก 0 งาน", page.locator("#people .c[data-n='เมฆ']").inner_text(), "0 งาน")
+    ck("งานรายคนนับคนเท่ารายชื่อ รวมคน 0 งาน", " ".join(page.inner_text("#s2 details.per > summary").split()), f"งานรายคน {page.locator('#people .person').count()} คน")
+    page.click("#people button[aria-label='เอาชื่อ เมฆ ออก']")
+    page.click("#people button[aria-label='เอาชื่อ น้อง ออก']")
+    ck("เอาชื่อจากไฟล์ออกได้ ชื่อหาย", page.locator("#people input[value='น้อง']").count(), 0)
+    ck("มีปุ่มคืนชื่อที่เอาออก", " ".join(page.inner_text("#restoreNames").split()), "คืนชื่อที่เอาออก 1 คน")
+    page.reload()
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+    put(page, "#dropTask", TASK)
+    put(page, "#dropDraft", DRAFT)
+    page.wait_for_selector("#s3:not([hidden])", timeout=10000)
+    ck("เปิดหน้าใหม่ ยังจำว่าเอาน้องออก", page.locator("#people input[value='น้อง']").count(), 0)
+    page.click("#restoreNames")
+    ck("กดคืนชื่อแล้วน้องกลับมา ติ๊กไว้", page.is_checked("#people input[value='น้อง']"), True)
+    ck("คืนครบแล้วปุ่มคืนชื่อซ่อน", page.is_visible("#restoreNames"), False)
 
     print("\n━━ ⑦ taskList เป็น .xlsx ก็ได้ผลเดียวกัน ━━")
     put(page, "#dropTask", TASKX)

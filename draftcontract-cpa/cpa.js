@@ -170,10 +170,11 @@ function setupDrop(id, onFile) {
 }
 
 function loadPeople() {
-  try { const v = JSON.parse(localStorage.getItem(STORE) || "{}"); return { extra: v.extra || [] }; }
-  catch { return { extra: [] }; }
+  // hidden = ชื่อที่มาจากไฟล์แต่กดเอาออกแล้ว (พี่ปอนด์ 04/12/2026 "เอาชื่อออกได้คนเดียวนิ") จำไว้รอบหน้า งานเดิมของเขาในไฟล์ยังอยู่
+  try { const v = JSON.parse(localStorage.getItem(STORE) || "{}"); return { extra: v.extra || [], hidden: v.hidden || [] }; }
+  catch { return { extra: [], hidden: [] }; }
 }
-function savePeople(pp) { try { localStorage.setItem(STORE, JSON.stringify(pp)); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์เขียนไม่ได้ ไม่เป็นไร */ } }
+function savePeople(pp) { try { localStorage.setItem(STORE, JSON.stringify({ ...loadPeople(), ...pp })); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์เขียนไม่ได้ ไม่เป็นไร */ } }
 
 const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 
@@ -190,7 +191,8 @@ function compute() {
 
 function people() {
   const pp = loadPeople();
-  const names = (S.p ? S.p.names.map((n) => n.name) : []).concat(pp.extra.filter((n) => !S.p || !S.p.names.some((x) => x.name === n)));
+  const names = (S.p ? S.p.names.map((n) => n.name) : []).concat(pp.extra.filter((n) => !S.p || !S.p.names.some((x) => x.name === n)))
+    .filter((n) => !pp.hidden.includes(n));
   return { pp, names };
 }
 const chosen = () => [...document.querySelectorAll("#people input:checked")].map((i) => i.value);
@@ -224,7 +226,7 @@ function renderSummary() {
   const st = S.p.stats;
   const chip = (cls, n, l) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l));
   // ป้ายสั้นตามที่พี่ปอนด์เลือกคำ 03/12/2026: งานเก่า, งานใหม่, งานที่ยังไม่ทำ, History ทั้งหมดพร้อมจำนวนที่ย้ายเพิ่มวันนี้
-  const rep = dayReport(S.p, S.res ? S.res.rows : S.p.draftRows); // ตัวเลขชุดเดียวกับรูปสรุป
+  const rep = dayReport(S.p, S.res ? S.res.rows : S.p.draftRows, people().names); // ตัวเลขชุดเดียวกับรูปสรุป ; คนในรายชื่อที่ 0 งานขึ้นด้วย (พี่ปอนด์ 04/12/2026)
   // การ์ด 2 แถว (พี่ปอนด์ 03/12/2026): แถวบนงานวันนี้ แถวล่างประวัติ
   const group = (label, ...cs) => el("div", { class: cs.length === 1 ? "group solo" : "group" }, el("div", { class: "gl" }, label), el("div", { class: "chips" }, ...cs));
   $("#chips").replaceChildren(
@@ -241,7 +243,7 @@ function renderSummary() {
   $("#notes").replaceChildren(...n);
 }
 
-// ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป, คนที่ยังไม่มีงานไม่ขึ้น
+// ตารางงานรายคน (พี่ปอนด์ขอ 04/12/2026 หลังเห็นในรูปสรุป) ตัวเลขชุดเดียวกับรูป, คนในรายชื่อที่ยังไม่มีงานขึ้นเป็นศูนย์
 const PER_HEAD = ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ"];
 function perTable(rep) {
   if (!rep.people.length) return null;
@@ -257,8 +259,12 @@ function perTable(rep) {
     if (on) open.add(o.name); else open.delete(o.name);
     for (const tr of box.querySelectorAll(`tr.day[data-who="${CSS.escape(o.name)}"]`)) tr.hidden = !on;
   } }, o.name);
-  const days = (o) => (o.days || []).map((x) => el("tr", { class: "day", "data-who": o.name, hidden: !open.has(o.name) },
-    el("td", {}, x.day ? `ส่ง Draft ${dmy(x.day)}` : "ไม่มีวันส่ง Draft"), el("td"), el("td"), num(x.n, "warn")));
+  /* ‼️ พี่ปอนด์ 04/12/2026 "มันดูแล้วแอบงงมาก" แถววันเดิมเป็นแถวตารางที่ตัวเลขอยู่ใต้หัว ยังไม่ทำ ช่องอื่นว่าง ดูเหมือนคนอีกคน
+     กางแล้วเป็นแถบเดียวเต็มแถว บอกตรง ๆ ว่าแยกยอดยังไม่ทำของคนนี้ แล้วเป็นป้ายวันที่พร้อมจำนวน วันเก่าก่อน */
+  const days = (o) => (o.days && o.days.length ? [el("tr", { class: "day", "data-who": o.name, hidden: !open.has(o.name) },
+    el("td", { colspan: "4" },
+      el("span", { class: "dl" }, `ยังไม่ทำ ${fmt(o.pending)} งาน แยกตามวันส่ง Draft`),
+      ...o.days.map((x) => el("span", { class: "dchip" }, x.day ? dmy(x.day) : "ไม่มีวันส่ง Draft", el("b", {}, ` ${fmt(x.n)} งาน`)))))] : []);
   // พับไว้ก่อน อยากดูค่อยกาง (พี่ปอนด์ 04/12/2026) ; สรุปวาดใหม่ทุกครั้งที่ติ๊กหรือเปลี่ยนคน จึงจำสถานะกางไว้ใน S.perOpen ไม่ให้พับกลับเอง
   const box = el("details", { class: "per", open: !!S.perOpen, ontoggle: (e) => { S.perOpen = e.currentTarget.open; } },
     el("summary", {}, el("span", { class: "gl" }, "งานรายคน"), el("span", { class: "cnt" }, ` ${fmt(rep.people.length)} คน`)),
@@ -269,14 +275,15 @@ function perTable(rep) {
 }
 
 function renderPeople() {
-  const { names } = people();
-  const fromFile = new Set(S.p.names.map((x) => x.name));
+  const { names, pp } = people();
   const sel = S.sel || new Set(names);
+  // ทุกชื่อมีปุ่มเอาออก (พี่ปอนด์ 04/12/2026) ชื่อจากไฟล์ที่เอาออกคืนได้ด้วยปุ่มท้ายรายชื่อ
+  const back = pp.hidden.length ? el("button", { type: "button", class: "restore", id: "restoreNames", onclick: restoreNames }, `คืนชื่อที่เอาออก ${fmt(pp.hidden.length)} คน`) : null;
   $("#people").replaceChildren(...names.map((name) => el("label", { class: "person" },
     el("input", { type: "checkbox", value: name, checked: sel.has(name), onchange: onPick }),
-    name, el("span", { class: "c", "data-n": name }), fromFile.has(name) ? null : [
-      el("button", { type: "button", class: "x", "aria-label": `เอาชื่อ ${name} ออก`, title: "เอาชื่อออก", onclick: (e) => { e.preventDefault(); removeName(name); } }, "×")])));
-  if (!names.length) $("#people").replaceChildren(el("p", { class: "note" }, "ไฟล์เดิมยังไม่มีชื่อในคอลัมน์ Assign เพิ่มชื่อคนข้างล่างได้"));
+    name, el("span", { class: "c", "data-n": name }),
+    el("button", { type: "button", class: "x", "aria-label": `เอาชื่อ ${name} ออก`, title: "เอาชื่อออกจากการแบ่งงาน งานเดิมในไฟล์ยังอยู่", onclick: (e) => { e.preventDefault(); removeName(name); } }, "×"))), back);
+  if (!names.length) $("#people").replaceChildren(el("p", { class: "note" }, "ไฟล์เดิมยังไม่มีชื่อในคอลัมน์ Assign เพิ่มชื่อคนข้างล่างได้"), back);
   renderCounts();
 }
 
@@ -288,12 +295,21 @@ function renderCounts() {
   for (const sp of document.querySelectorAll("#people .c[data-n]")) sp.textContent = `${fmt(cnt.get(sp.dataset.n) || 0)} งาน`;
 }
 
-// ชื่อที่เพิ่มเองเอาออกได้ ทีมเพิ่มหรือลดคนได้ในอนาคต (พี่บอก 03/12/2026) ; ชื่อที่มาจากไฟล์เอาออกไม่ได้ แค่ไม่ติ๊ก
+// ชื่อที่เพิ่มเองเอาออกได้ ทีมเพิ่มหรือลดคนได้ในอนาคต (พี่บอก 03/12/2026)
+// ชื่อที่มาจากไฟล์ก็เอาออกได้ (พี่ปอนด์ 04/12/2026) เก็บไว้ใน hidden ไม่ได้รับงานใหม่ งานเดิมของเขาในไฟล์ไม่ถูกแตะ
 function removeName(name) {
   const pp = loadPeople();
-  savePeople({ extra: pp.extra.filter((n) => n !== name) });
+  const fromFile = !!S.p && S.p.names.some((x) => x.name === name);
+  savePeople({ extra: pp.extra.filter((n) => n !== name), hidden: fromFile && !pp.hidden.includes(name) ? pp.hidden.concat(name) : pp.hidden });
   if (S.sel) S.sel.delete(name);
   for (const k of Object.keys(S.overrides)) if (S.overrides[k] === name) delete S.overrides[k];
+  renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload();
+}
+
+function restoreNames() {
+  const pp = loadPeople();
+  if (S.sel) for (const n of pp.hidden) S.sel.add(n);
+  savePeople({ hidden: [] });
   renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload();
 }
 
@@ -570,7 +586,7 @@ async function downloadImage() {
   const btn = $("#img");
   btn.disabled = true;
   try {
-    const blob = await drawDay(dayReport(S.p, S.res.rows));
+    const blob = await drawDay(dayReport(S.p, S.res.rows, people().names));
     const a = el("a", { href: URL.createObjectURL(blob), download: outName(S.p.today).replace(/\.xlsx$/, ".png") });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -617,7 +633,7 @@ const addName = () => {
   if (!v) return;
   const pp = loadPeople();
   if (!pp.extra.includes(v)) pp.extra.push(v);
-  savePeople({ extra: pp.extra });
+  savePeople({ extra: pp.extra, hidden: pp.hidden.filter((n) => n !== v) });   // พิมพ์ชื่อที่เคยเอาออกกลับมาเอง = คืนชื่อนั้น
   if (S.sel) S.sel.add(v);
   $("#newName").value = "";
   if (S.p) { renderPeople(); redistribute(); renderShare(); renderTable(); renderDownload(); }

@@ -79,6 +79,7 @@ header p{margin:2px 0 0;color:var(--muted)}
 .person:has(input:checked) .c{color:var(--blue);background:none}
 .person .x{display:grid;place-items:center;width:20px;height:20px;margin:0 -6px 0 -2px;border:0;border-radius:50%;background:none;padding:0;font-size:15px;line-height:1;color:var(--faint);cursor:pointer}
 .person .x:hover{background:rgba(27,35,51,.08);color:var(--ink)}
+.people .restore{border:0;background:none;padding:6px 4px;color:var(--blue);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
 .add{display:flex;gap:8px;margin:0 0 4px}
 input[type=text],select{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 input[type=text]{flex:1;min-width:0}
@@ -139,8 +140,12 @@ button.ghost svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;
 .tbl.per button.who:hover{color:var(--blue)}
 .tbl.per .who0{padding-left:22px}
 .tbl.per button.who:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:4px}
-.tbl.per tr.day td{font-size:13px;color:var(--muted);background:var(--card);padding-top:6px;padding-bottom:6px}
+.tbl.per tr.day td{font-size:13px;color:var(--muted);background:var(--soft);padding-top:8px;padding-bottom:10px;text-align:left}
 .tbl.per tr.day td:first-child{font-weight:400;padding-left:38px}
+/* แถบงานค้างแยกวัน (พี่ปอนด์ 04/12/2026 แถววันเดิมดูงง) ป้ายบอกยอดของใคร แล้วป้ายวันเรียงต่อกัน */
+.tbl.per tr.day .dl{display:block;margin-bottom:6px;color:var(--muted)}
+.tbl.per tr.day .dchip{display:inline-flex;align-items:baseline;gap:6px;margin:0 6px 4px 0;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);white-space:nowrap}
+.tbl.per tr.day .dchip b{font-weight:700;color:var(--red)}
 .tbl.per tr.day[hidden]{display:none}
 #chips .group .wrap{margin-top:0}
 @media (max-width:640px){button.ghost svg{display:none}button.ghost .nw{display:block}}

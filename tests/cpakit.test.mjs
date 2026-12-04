@@ -104,6 +104,10 @@ run("งานค้างรายคนแยกวันส่ง Draft (ฟ�
   ck("งานที่ทำแล้วไม่นับ งานไม่มีวันส่ง Draft อยู่ท้าย", by["กิ๊ก"].days.map((x) => [x.day, x.n]), [[null, 1]]);
   ck("ไม่มีวันที่เลยค้างเก่าสุดเป็นว่าง", by["กิ๊ก"].oldest, null);
   ck("ยอดแยกวันรวมเท่ายังไม่ทำทุกคน", rep.people.every((o) => o.days.reduce((a, x) => a + x.n, 0) === o.pending), true);
+  // พี่ปอนด์ 04/12/2026 "งานรายคนควรขึ้น 10" รายชื่อแบ่งงาน 10 คน แต่คนที่ 0 งานหายจากงานรายคน
+  const rZ = need("dayReport")(pS, pS.draftRows, ["ปีม", "กิ๊ก", "ว่าง"]);
+  ck("คนในรายชื่อที่ไม่มีงานเลยยังขึ้นในงานรายคน เป็นศูนย์ อยู่ท้าย", rZ.people.map((o) => [o.name, o.total, o.pending, o.days.length, o.oldest]), [["ปีม", 3, 3, 2, d(2026, 12, 1)], ["กิ๊ก", 2, 1, 1, null], ["ว่าง", 0, 0, 0, null]]);
+  ck("ไม่ส่งรายชื่อ ผลเหมือนเดิม", need("dayReport")(pS, pS.draftRows).people.map((o) => o.name), ["ปีม", "กิ๊ก"]);
   const pN = need("plan")({ task: { header: TASK_HEAD, rows: [[code("A", 1), "ZZXA001", d(2026, 3, 1)]] }, draft: { name: "Draft", header: DRAFT_HEAD, rows: [dr(code("A", 1), "ปีม", null, d(2026, 12, 1))] }, history: null, today: TODAY });
   const rN = need("dayReport")(pN, pN.draftRows);
   ck("ไม่มีคอลัมน์วันส่ง Draft ยังทำรายงานได้ ค้างไม่แยกวัน", [rN.people[0].days.map((x) => [x.day, x.n]), rN.people[0].oldest], [[[null, 1]], null]);

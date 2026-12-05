@@ -525,7 +525,8 @@ with sync_playwright() as pw:
         _pg.evaluate("""async () => { const root = await navigator.storage.getDirectory(); const h = await root.getFileHandle('draftContract.csv', { create: true });
           const w = await h.createWritable(); await w.write('Contract Code,Assign\\nZZXA001-2026-C001-0001,ปีม\\n'); await w.close(); window.__pickName = 'draftContract.csv'; window.__closeFail = ''; }""")
         _pg.click("#dropDraft")
-        _pg.wait_for_function("() => document.querySelector('#dropDraft').matches('.done,.bad')", timeout=15000)
+        # ‼️ ช่องแนบเป็น .done จากไฟล์ก่อนหน้าอยู่แล้ว ต้องรอจนชื่อไฟล์เป็น CSV ด้วย ไม่งั้นตัวรอผ่านทันที (ตกสลับ 3 ใน 7 รอบ เทสยาว 05/12/2026)
+        _pg.wait_for_function("() => { const b = document.querySelector('#dropDraft'); return b.title === 'draftContract.csv' && b.matches('.done,.bad'); }", timeout=15000)
         ck("แนบ CSV ไม่โชว์ปุ่มบันทึกทับ", _pg.is_visible("#save"), False)
     try:
         _sec6f()

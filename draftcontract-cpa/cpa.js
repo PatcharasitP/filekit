@@ -225,10 +225,23 @@ function compute() {
   S.p = plan({ task, draft, history, today: today(), assignBlank: true });
 }
 
+/* ‼️ 05/12/2026 พี่ปอนด์: "ถ้าไม่มีงานไม่ควรขึ้นมา" "จะขึ้นมาได้ตอนเพิ่มคนจากเว็บ"
+   ชื่อจากไฟล์ขึ้นเฉพาะคนที่มีงานในชีต Draft (ชื่อที่อยู่แค่ใน History คือคนที่ไม่มีงานค้างแล้ว)
+   ชื่อที่พิมพ์เพิ่มในเว็บขึ้นเสมอ ; นับครั้งเดียวต่อแผน Draft หลักแสนแถวไม่วนซ้ำทุกครั้งที่วาดใหม่ */
+function fileNames() {
+  if (!S.p) return [];
+  if (!S.p.liveNames) {
+    const live = new Set();
+    for (const r of S.p.draftRows) { const a = r[S.p.ix.assign]; if (a != null && String(a).trim()) live.add(String(a).trim()); }
+    S.p.liveNames = S.p.names.map((n) => n.name).filter((n) => live.has(n));
+  }
+  return S.p.liveNames;
+}
 function people() {
   const pp = loadPeople();
-  const names = (S.p ? S.p.names.map((n) => n.name) : []).concat(pp.extra.filter((n) => !S.p || !S.p.names.some((x) => x.name === n)));
-  return { pp, names };
+  const file = fileNames();
+  const names = file.concat(pp.extra.filter((n) => !file.includes(n)));
+  return { pp, names, file };
 }
 const chosen = () => [...document.querySelectorAll("#people input:checked")].map((i) => i.value);
 
@@ -318,7 +331,7 @@ function renderPeople() {
   const { names } = people();
   // ‼️ ชื่อจากไฟล์เอาออกไม่ได้ เพราะเป็นประวัติจริงในคอลัมน์ Assign ของไฟล์ Excel (พี่ปอนด์ยืนยัน 04/12/2026 หลังลองให้เอาออกได้ทุกคนแล้วงง)
   //    เอาออกได้เฉพาะชื่อที่พิมพ์เพิ่มในเว็บ ; ห้ามส่ง null เข้า replaceChildren จะขึ้นคำว่า null บนจอ (พี่ปอนด์เจอ 04/12/2026)
-  const fromFile = new Set(S.p.names.map((x) => x.name));
+  const fromFile = new Set(fileNames());
   const sel = S.sel || new Set(names);
   $("#people").replaceChildren(...names.map((name) => el("label", { class: "person" },
     el("input", { type: "checkbox", value: name, checked: sel.has(name), onchange: onPick }),

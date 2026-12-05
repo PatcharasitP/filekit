@@ -407,6 +407,34 @@ with sync_playwright() as pw:
         _ct = page.evaluate("() => window.__ct")
         ck("รูปมีหัว วันที่เข้า Draft และมีทุกวันของคนที่ค้างหลายวัน", ("วันที่เข้า Draft" in _ct, all(any(t.startswith(c.split()[0]) for t in _ct) for c in _c1)), (True, True))
 
+    print("\n━━ ⑥จ ชื่อที่ไม่มีงานใน Draft ไม่ขึ้น ขึ้นได้ตอนเพิ่มจากเว็บ (พี่ปอนด์ 05/12/2026)")
+    # พี่ปอนด์: "ในข้อมูลไม่มี BDT เลย ไม่ควรแสดงขึ้นมา" ชื่อนั้นอยู่แค่ในชีต History รุ่นเดิมนับชื่อจากทุกชีต
+    _hw = openpyxl.load_workbook(DRAFT)
+    _dws = _hw[_hw.sheetnames[0]]
+    _hh = [c.value for c in _dws[1]]
+    _hs = _hw.create_sheet("History")
+    _hs.append(_hh)
+    _hr = [None] * len(_hh); _hr[0] = code("H", 1); _hr[_hh.index("Assign")] = "คนในประวัติ"
+    _hs.append(_hr)
+    DRAFTH = TMP / "histname" / "draftContract.xlsx"; DRAFTH.parent.mkdir(exist_ok=True)
+    _hw.save(DRAFTH)
+    page.reload()
+    page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+    put(page, "#dropTask", TASK)
+    put(page, "#dropDraft", DRAFTH)
+    page.wait_for_selector("#s3:not([hidden])", timeout=10000)
+    _pv = page.locator("#people input").evaluate_all("els => els.map(e => e.value)")
+    ck("ชื่อที่อยู่แค่ใน History ไม่ขึ้นในขั้นแบ่งงาน", "คนในประวัติ" in _pv, False)
+    ck("ชื่อที่มีงานใน Draft ยังขึ้นครบ", sorted(x for x in _pv if x in ("กิ๊ก", "ปีม", "น้อง")), sorted(["กิ๊ก", "ปีม", "น้อง"]))
+    ck("ชื่อที่อยู่แค่ใน History ไม่ขึ้นในงานรายคน", "คนในประวัติ" in page.text_content("#chips"), False)
+    ck("History ของเทสมีชื่อนั้นจริง (ประชากรไม่ว่าง)", page.inner_text("#chips").count("แถวใน History") == 1 and _hs.max_row == 2, True)
+    page.fill("#newName", "คนในประวัติ"); page.click("#addName"); page.wait_for_timeout(300)
+    _pv2 = page.locator("#people input").evaluate_all("els => els.map(e => e.value)")
+    ck("เพิ่มชื่อนั้นจากเว็บ ขึ้นในขั้นแบ่งงานพร้อมปุ่มเอาออก", ("คนในประวัติ" in _pv2, page.locator("#people label:has-text('คนในประวัติ') button.x").count()), (True, 1))
+    ck("เพิ่มจากเว็บแล้ว ขึ้นในงานรายคนด้วย", "คนในประวัติ" in page.text_content("#chips"), True)
+    page.click("#people label:has-text('คนในประวัติ') button.x"); page.wait_for_timeout(300)
+    ck("กดเอาออกแล้วหายอีกครั้ง", "คนในประวัติ" in page.locator("#people input").evaluate_all("els => els.map(e => e.value)"), False)
+
     print("\n━━ ⑥ง หน้ากว้างขึ้น และตารางแบ่งงานพับได้เมื่องานเยอะ (พี่ปอนด์ 05/12/2026) ━━")
     page.set_viewport_size({"width": 1280, "height": 900})
     page.reload()

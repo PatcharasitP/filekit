@@ -122,6 +122,18 @@ html.pp-grabbing,html.pp-grabbing *{cursor:grabbing !important}
   transition:scale .2s cubic-bezier(.2,.9,.3,1.35),rotate .14s ease-out,box-shadow .2s ease;
   box-shadow:0 2px 6px rgba(0,0,0,.12)}
 .pg.pp-ghost .tools{display:none}
+/* ถือหลายหน้า: ใบอื่นในชุดหลบจากตะแกรง การ์ดลอยเป็นตั้งกระดาษพร้อมป้ายจำนวน */
+.pg.pp-carried{display:none}
+.pg.pp-ghost.pp-stack .src{display:none}
+.pg.pp-ghost.pp-stack.lifted{box-shadow:7px 7px 0 -1px var(--bg,#fff),7px 7px 0 0 var(--brand),
+  14px 14px 0 -1px var(--bg,#fff),14px 14px 0 0 var(--brand),0 28px 50px -10px rgba(15,23,42,.45)}
+.pp-stack-n{position:absolute;inset-block-start:6px;inset-inline-start:6px;z-index:4;padding:3px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--brand) 85%,#000);color:#fff;font:700 12px/1.3 var(--font);box-shadow:0 2px 6px rgba(0,0,0,.25)}
+/* ลำดับที่กดเลือก อยู่ซ้ายของแถบเลขหน้า ไม่ทับภาพ ไม่ชนป้ายไฟล์กับปุ่มที่มุมบน */
+.pg .pp-foot{position:relative}
+.pp-order{position:absolute;inset-inline-start:5px;top:50%;translate:0 -50%;padding:0 6px;border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--ac,var(--brand)) 60%,transparent);color:color-mix(in srgb,var(--ac,var(--brand)) 80%,var(--text));
+  background:var(--bg,#fff);font:700 11px/1.5 var(--font);white-space:nowrap}
 .pg.pp-ghost.lifted{scale:1.07;rotate:var(--tilt,-2.5deg);border-color:var(--brand);
   box-shadow:0 28px 50px -10px rgba(15,23,42,.45),0 10px 20px rgba(15,23,42,.18)}
 .pg.pp-ghost.landing{transition:translate .34s cubic-bezier(.34,1.56,.64,1),scale .34s cubic-bezier(.34,1.56,.64,1),
@@ -182,6 +194,9 @@ export function mount(tool) {
   const sel = new Set();
   let anchor = null;
   const selList = () => items.filter((it) => sel.has(it));          // เรียงตามลำดับบนจอ
+  /* ‼️ 05/12/2026 พี่ปอนด์: "เลือกหลายอันแล้วพอตอนย้าย มันไปตามลำดับที่กดเลือกเลย"
+     Set จำลำดับที่ใส่ จึงเป็นลำดับที่กดเลือกอยู่แล้ว (กดถอนแล้วกดใหม่ = ไปต่อท้าย) */
+  const selOrder = () => [...sel].filter((it) => !it.dropped);
   const clearSel = () => { sel.clear(); anchor = null; };
   const insertPoint = () => (anchor && sel.has(anchor) ? anchor : selList().pop() || null);
 
@@ -598,6 +613,10 @@ export function mount(tool) {
     el("div", { class: "note s2-only-narrow" },
       tr("แตะหน้าเพื่อเลือก กดค้างแล้วลากเพื่อสลับลำดับ หรือกดปุ่ม ตัวเลือก เพื่อพิมพ์ช่วงหน้าที่จะเก็บ",
          "Tap to select, press and hold then drag to move, or tap Options to type a range to keep")),
+    // 05/12/2026 ลากหลายหน้าพร้อมกัน ก้อนแยกเพราะข้อความก้อนเดียวห้ามเกิน 100 ตัวอักษร
+    el("div", { class: "note" },
+      tr("เลือกหลายหน้าแล้วลากใบไหนก็ได้ในชุด ทั้งชุดย้ายไปด้วย เรียงตามลำดับที่กดเลือก",
+         "Select several pages, then drag any of them. They move together in the order you picked")),
     // แยกเป็นอีกก้อนเพราะข้อความบนหน้าจอก้อนเดียวห้ามยาวเกิน 100 ตัวอักษร (มีเทสจับ)
     el("div", { class: "note" },
       tr("ใส่หลายไฟล์ได้ ป้าย A B C บอกว่าหน้านั้นมาจากไฟล์ไหน",
@@ -774,6 +793,8 @@ export function mount(tool) {
     const many = files.length > 1;
     pagesGrid.innerHTML = "";
     let outNo = 0;                       // เลขหน้าในไฟล์ผลลัพธ์ นับเฉพาะหน้าที่เก็บ
+    // เลือกตั้งแต่ 2 หน้า บอกลำดับที่กดไว้บนการ์ด ลากไปวางแล้วจะเรียงตามนี้
+    const order = sel.size > 1 ? new Map(selOrder().map((x, k) => [x, k + 1])) : null;
     items.forEach((it, i) => {
       const srcLabel = tr(`ไฟล์ ${tagOf(it.fi)}`, `File ${tagOf(it.fi)}`);
       const no = it.dropped ? 0 : ++outNo;
@@ -864,7 +885,10 @@ export function mount(tool) {
               style: { transform: `rotate(${it.rotate}deg)` } }),
         /* เลขหน้าในไฟล์ผลลัพธ์ อยู่ใต้ภาพ ไม่ทับเนื้อหา และไม่ชนป้ายไฟล์ A B C ที่มุมบนซ้าย
            (เดิมอยู่มุมบนซ้ายเหมือนกัน ป้ายไฟล์ทับจนมองไม่เห็นเลข) ระหว่างลากเลขนี้เปลี่ยนสด */
-        el("div", { class: "pp-foot" }, [el("span", { class: "num" }, String(no || ""))]),
+        el("div", { class: "pp-foot" }, [el("span", { class: "num" }, String(no || "")),
+          order?.has(it) ? el("span", { class: "pp-order",
+            title: tr("ลำดับที่กดเลือก ลากไปวางแล้วหน้าที่เลือกจะเรียงตามนี้", "Order you picked, pages land in this order when dragged") },
+            tr(`ลำดับ ${order.get(it)}`, `#${order.get(it)}`)) : null]),
         it.crop ? el("span", { class: "pg-cropped", title: tr("ครอบขอบขาวไว้", "White edge trimmed") },
                      tr("ครอบแล้ว", "trimmed")) : null,
         /* ‼️ เหลือ 3 ปุ่ม (18/11/2026) พี่ปอนด์ชี้ปุ่มหมุนซ้ายขวาว่า "อันเดียว พอมั้ง"
@@ -885,7 +909,7 @@ export function mount(tool) {
             onclick: (e) => { e.stopPropagation(); dropItem(it); } }, [uiIcon("trash", "pg-ico")]),
         ]),
       ]);
-      if (it === flashItem) { card.classList.add("pp-landed"); setTimeout(() => card.classList.remove("pp-landed"), 950); }
+      if (it === flashItem || (Array.isArray(flashItem) && flashItem.includes(it))) { card.classList.add("pp-landed"); setTimeout(() => card.classList.remove("pp-landed"), 950); }
       pagesGrid.appendChild(card);
     });
     flashItem = null;
@@ -1364,7 +1388,7 @@ export function mount(tool) {
     removeEventListener("pointercancel", onUp); removeEventListener("keydown", onDragKey, true);
   } });
 
-  const visCards = () => [...pagesGrid.querySelectorAll(".pg:not(.dropped)")];
+  const visCards = () => [...pagesGrid.querySelectorAll(".pg:not(.dropped):not(.pp-carried)")];
   function scrollerOf(node) {
     for (let n = node.parentElement; n && n !== document.body; n = n.parentElement) {
       const oy = getComputedStyle(n).overflowY;
@@ -1378,13 +1402,20 @@ export function mount(tool) {
     clearTimeout(p.timer);
     const card = p.card;
     if (!card.isConnected) return;
+    /* จับใบที่เลือกอยู่ในชุดหลายใบ = ถือทั้งชุดไปด้วย ใบอื่นในชุดซ่อนจากตะแกรงระหว่างลาก
+       วางแล้วทั้งชุดเรียงต่อกันตามลำดับที่กดเลือก เริ่มที่ช่องที่วาง */
+    const it0 = items[+card.dataset.i];
+    const group = sel.has(it0) && sel.size > 1 ? selOrder() : null;
+    const carried = group ? [...pagesGrid.querySelectorAll(".pg:not(.dropped)")]
+      .filter((c) => c !== card && group.includes(items[+c.dataset.i])) : [];
+    const r = card.getBoundingClientRect();          // ก่อนซ่อนใบอื่น การ์ดลอยจะเริ่มตรงที่จับพอดี
+    carried.forEach((c) => c.classList.add("pp-carried"));
     const cards = visCards();
     const from = cards.indexOf(card);
-    if (from < 0 || cards.length < 2) return;
+    if (from < 0 || cards.length < 2) { carried.forEach((c) => c.classList.remove("pp-carried")); return; }
     hidePeek();
     cards.forEach((c) => c.getAnimations().forEach((a) => a.cancel()));
     const g = pagesGrid.getBoundingClientRect();
-    const r = card.getBoundingClientRect();
     const slots = cards.map((c) => { const q = c.getBoundingClientRect();
       return { x: q.left - g.left, y: q.top - g.top, w: q.width, h: q.height }; });
     // การ์ดลอย = สำเนาของการ์ดจริง ลอยอยู่ชั้นบนสุด ตามนิ้วทุกพิกเซล
@@ -1393,6 +1424,11 @@ export function mount(tool) {
     ghost.classList.remove("selected", "pp-landed");
     ghost.removeAttribute("tabindex");
     ghost.setAttribute("aria-hidden", "true");
+    ghost.querySelector(".pp-order")?.remove();
+    if (group) {
+      ghost.classList.add("pp-stack");
+      ghost.append(el("span", { class: "pp-stack-n" }, tr(`${group.length} หน้า`, pl(group.length, "page", "pages"))));
+    }
     Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     // ป้าย "ย้ายไปเป็นหน้า N" ลอยเหนือการ์ด อยู่นอกการ์ดเพราะการ์ดตัดขอบ (overflow hidden) และนิ้วบังตัวการ์ด
     const badge = el("div", { class: "pp-move-badge", role: "status" });
@@ -1407,6 +1443,7 @@ export function mount(tool) {
     pagesGrid.classList.add("pp-is-dragging");
     document.documentElement.classList.add("pp-grabbing");
     drag = { id: p.id, type: p.type, card, ghost, badge, bubble, mark, from, at: from, slots, r0: r,
+             group, carried, k: group ? group.length : 1,
              off: { x: x - r.left, y: y - r.top }, x, y, lx: x, tilt: 0, scroller: scrollerOf(pagesGrid), raf: 0 };
     if (!calm()) requestAnimationFrame(() => ghost.classList.add("lifted"));
     else ghost.classList.add("lifted");
@@ -1466,26 +1503,46 @@ export function mount(tool) {
   }
 
   /** เลขหน้าบนทุกการ์ดตามตำแหน่งตอนนี้ ใบไหนเลขเปลี่ยนเด้งให้เห็น */
+  /** ลำดับทั้งเล่มถ้าวางตอนนี้ (รวมหน้าที่ลบไว้ ให้อยู่ตำแหน่งเดิมของมันใน DOM)
+   *  ถือหลายหน้า: ใบที่จับคือจุดวาง ทั้งชุดเรียงต่อกันตามลำดับที่กดเลือก */
+  function dropOrder(d) {
+    const seq = [...pagesGrid.querySelectorAll(".pg")].map((c) => items[+c.dataset.i]);
+    if (!d.group) return seq;
+    const moved = items[+d.card.dataset.i];
+    return seq.flatMap((x) => (x === moved ? d.group : d.group.includes(x) ? [] : [x]));
+  }
+  /** วางตอนนี้แล้วลำดับเหมือนเดิมไหม ถือใบเดียวดูแค่ช่อง ถือหลายใบต้องเทียบทั้งเล่ม
+   *  (ชุดที่กระจายอยู่ วางที่ช่องเดิมของใบที่จับก็ยังรวบเข้าหากันได้) */
+  function dropSame(d) {
+    if (!d.group) return d.at === d.from;
+    const now = dropOrder(d);
+    return now.every((x, i) => x === items[i]);
+  }
+
   function renumber(first) {
     const d = drag;
+    // ถือ k หน้า: ใบหลังช่องวางเลื่อนไปอีก k-1 หน้า เพราะทั้งชุดจะลงตรงช่องนั้น
     visCards().forEach((c, i) => {
       const n = c.querySelector(".pp-foot .num");
-      if (!n || n.textContent === String(i + 1)) return;
-      n.textContent = String(i + 1);
+      const v = String(i <= d.at ? i + 1 : i + d.k);
+      if (!n || n.textContent === v) return;
+      n.textContent = v;
       if (!first && !calm()) { n.classList.remove("pp-pop"); void n.offsetWidth; n.classList.add("pp-pop"); }
     });
-    const N = d.at + 1;
+    const N = d.at + 1, same = dropSame(d);
     d.mark.firstChild.textContent = String(N);
     const gn = d.ghost.querySelector(".pp-foot .num");
     if (gn) gn.textContent = String(N);
-    d.badge.textContent = d.at === d.from ? tr(`หน้า ${N} ที่เดิม`, `Page ${N}, unchanged`)
-                                          : tr(`ย้ายไปเป็นหน้า ${N}`, `Move to page ${N}`);
-    d.badge.classList.toggle("same", d.at === d.from);
+    d.badge.textContent = same ? (d.group ? tr(`${d.k} หน้าอยู่ที่เดิม`, `${pl(d.k, "page", "pages")}, unchanged`)
+                                          : tr(`หน้า ${N} ที่เดิม`, `Page ${N}, unchanged`))
+      : d.group ? tr(`ย้าย ${d.k} หน้าไปเป็นหน้า ${N} ถึง ${N + d.k - 1}`, `Move ${pl(d.k, "page", "pages")} to pages ${N} to ${N + d.k - 1}`)
+      : tr(`ย้ายไปเป็นหน้า ${N}`, `Move to page ${N}`);
+    d.badge.classList.toggle("same", same);
     if (d.bubble.textContent !== String(N)) {
       d.bubble.textContent = String(N);
       if (!first && !calm()) { d.bubble.classList.remove("pop"); void d.bubble.offsetWidth; d.bubble.classList.add("pop"); }
     }
-    d.bubble.classList.toggle("same", d.at === d.from);
+    d.bubble.classList.toggle("same", same);
   }
 
   /* ลากถึงขอบจอ เลื่อนจอให้เอง ยิ่งชิดขอบยิ่งเร็ว ไม่งั้นย้ายหน้าไปไกล ๆ ในไฟล์ยาวไม่ได้ */
@@ -1521,13 +1578,23 @@ export function mount(tool) {
       d.ghost.remove();
       d.mark.remove();
       d.card.classList.remove("pp-slot");
+      d.carried.forEach((c) => c.classList.remove("pp-carried"));
       pagesGrid.classList.remove("pp-is-dragging");
       document.documentElement.classList.remove("pp-grabbing");
       drag = null;
       dragEndedAt = performance.now();
-      if (cancel || d.at === d.from) {
+      if (cancel || dropSame(d)) {
         render();
-        if (!cancel) st.info(tr(`หน้า ${d.from + 1} อยู่ที่เดิม`, `Page ${d.from + 1} stays where it was`));
+        if (!cancel) st.info(d.group ? tr(`${d.k} หน้าที่เลือกอยู่ที่เดิม`, `The ${pl(d.k, "selected page", "selected pages")} stay where they were`)
+                                     : tr(`หน้า ${d.from + 1} อยู่ที่เดิม`, `Page ${d.from + 1} stays where it was`));
+        return;
+      }
+      if (d.group) {
+        flashItem = d.group;              // กะพริบทั้งชุดที่เพิ่งวาง (อ่านก่อนเปลี่ยน items เลข data-i ยังชี้ลำดับเดิม)
+        items = dropOrder(d);
+        render();
+        st.ok(tr(`ย้าย ${d.k} หน้าไปเป็นหน้า ${d.at + 1} ถึง ${d.at + d.k} แล้ว ตามลำดับที่กดเลือก`,
+                 `Moved ${pl(d.k, "page", "pages")} to pages ${d.at + 1} to ${d.at + d.k}, in the order you picked`));
         return;
       }
       // ลำดับใหม่อ่านจาก DOM ตรง ๆ รวมการ์ดที่ลบไว้ (ซ่อนอยู่) ให้อยู่ตำแหน่งเดิมของมัน

@@ -547,6 +547,90 @@ def main():
             mctx.close()
         section("⑤ ลากย้ายหน้า เห็นว่าจะไปลงหน้าไหน ไม่มีม่านไฟล์", s5)
 
+        # ── ⑤ข ลากหลายหน้าพร้อมกัน ตามลำดับที่กดเลือก ─────────────────────
+        # 05/12/2026 พี่ปอนด์: "เลือกหลายอันแล้วพอตอนย้าย มันไปตามลำดับที่กดเลือกเลยได้ไหม"
+        # รุ่นเดิมจับใบที่เลือกแล้วลาก ย้ายแค่ใบนั้นใบเดียว ใบอื่นที่เลือกไว้อยู่ที่เดิม
+        JS_CHIPS = """() => [...document.querySelectorAll('.pages .pg')].filter(e => e.offsetParent)
+            .map(c => ((c.querySelector('.pp-order') || {}).textContent || '').trim())"""
+        JS_NUMS = """() => [...document.querySelectorAll('.pages .pg')].filter(e => e.offsetParent)
+            .map(c => ((c.querySelector('.pp-foot .num') || {}).textContent || '').trim())"""
+
+        def grab_to_last(pg, src_i, probe=None, esc=False):
+            """จับการ์ด src_i ลากไปครึ่งขวาของการ์ดใบสุดท้ายที่ยังเห็นระหว่างลาก
+            (ใบในชุดหลบออกจากตะแกรงตอนเริ่มลาก ตำแหน่งปลายทางต้องวัดหลังเริ่มลาก)"""
+            card(pg, 0).scroll_into_view_if_needed(); pg.wait_for_timeout(200)   # ลากนอกจอไม่เกิดเหตุการณ์
+            a = card(pg, src_i).bounding_box()
+            pg.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+            pg.mouse.down()
+            pg.mouse.move(a["x"] + a["width"] / 2 + 12, a["y"] + a["height"] / 2, steps=3)
+            pg.wait_for_timeout(300)
+            vis = pg.locator(".pages .pg:visible:not(.pp-ghost)")
+            b = vis.nth(vis.count() - 1).bounding_box()
+            pg.mouse.move(b["x"] + b["width"] * 0.8, b["y"] + b["height"] / 2, steps=14)
+            pg.wait_for_timeout(450)
+            got = probe() if probe else None
+            if esc:
+                pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+            pg.mouse.up()
+            pg.wait_for_timeout(800)
+            return got
+
+        def s5b():
+            ctx, pg = desk(accept_downloads=True)
+            open_tool(pg, [A, B])
+            start = state(pg)["sig"]
+            ck("ตั้งต้น A1 A2 B1 B2 B3", start == ["A:หน้า 1", "A:หน้า 2", "B:หน้า 1", "B:หน้า 2", "B:หน้า 3"], str(start))
+            card(pg, 4).click(); pg.wait_for_timeout(150)
+            ck("เลือกใบเดียว ไม่มีป้ายลำดับ", pg.evaluate(JS_CHIPS) == [""] * 5, str(pg.evaluate(JS_CHIPS)))
+            card(pg, 0).click(modifiers=["Control"]); pg.wait_for_timeout(150)
+            card(pg, 2).click(modifiers=["Control"]); pg.wait_for_timeout(250)
+            chips = pg.evaluate(JS_CHIPS)
+            ck("กดเลือก B3 A1 B1 ป้ายลำดับบอก 1 2 3 ตามที่กด ไม่ใช่ตามตำแหน่ง",
+               chips == ["ลำดับ 2", "", "ลำดับ 3", "", "ลำดับ 1"], str(chips))
+
+            # Esc กลางทาง ลำดับเดิม ใบที่หลบกลับมาครบ
+            grab_to_last(pg, 0, esc=True)
+            ck("ถือหลายหน้าแล้วกด Esc ลำดับไม่เปลี่ยน และเห็นครบ 5 ใบ", state(pg)["sig"] == start, str(state(pg)["sig"]))
+
+            def mid():
+                return {"vis": pg.locator(".pages .pg:visible:not(.pp-ghost)").count(),
+                        "stack": pg.evaluate("() => (document.querySelector('.pp-ghost .pp-stack-n') || {}).textContent || ''"),
+                        "sr": pg.evaluate("() => (document.querySelector('.pp-move-badge') || {}).textContent || ''"),
+                        "bubble": pg.evaluate(JS_BUBBLE), "nums": pg.evaluate(JS_NUMS)}
+            m = grab_to_last(pg, 0, probe=mid)
+            ck("ระหว่างลาก ใบที่เลือกอื่นหลบจากตะแกรง เหลือ 3 ใบ", m["vis"] == 3, str(m))
+            ck("ระหว่างลาก การ์ดลอยบอกว่าถือ 3 หน้า", m["stack"] == "3 หน้า", str(m["stack"]))
+            ck("ระหว่างลาก โปรแกรมอ่านหน้าจอได้ยิน ย้าย 3 หน้าไปเป็นหน้า 3 ถึง 5", m["sr"] == "ย้าย 3 หน้าไปเป็นหน้า 3 ถึง 5", m["sr"])
+            ck("ระหว่างลาก วงเลขบอกหน้าแรกของชุด 3", m["bubble"] == "3", str(m["bubble"]))
+            ck("ระหว่างลาก เลขหน้าการ์ดที่เห็นคือ 1 2 3 (ชุดเริ่มที่ช่องวาง)", m["nums"] == ["1", "2", "3"], str(m["nums"]))
+            after = state(pg)
+            want = ["A:หน้า 2", "B:หน้า 2", "B:หน้า 3", "A:หน้า 1", "B:หน้า 1"]
+            ck("วางแล้วทั้งชุดลงต่อกันตามลำดับที่กดเลือก B3 A1 B1", after["sig"] == want, str(after["sig"]))
+            ck("วางแล้วยังเลือกทั้งชุดอยู่ ลากต่อได้", after["sel"] == [2, 3, 4], str(after["sel"]))
+            ck("ข้อความบอกว่าย้าย 3 หน้าตามลำดับที่กดเลือก", "ย้าย 3 หน้าไปเป็นหน้า 3 ถึง 5" in after["status"], after["status"][:80])
+            nums = pg.evaluate(JS_NUMS)
+            ck("หลังวาง เลขหน้าเรียง 1 ถึง 5", nums == ["1", "2", "3", "4", "5"], str(nums))
+
+            # จับใบที่ไม่ได้เลือก ย้ายแค่ใบนั้น ชุดที่เลือกอยู่ไม่ไปด้วย
+            grab_to_last(pg, 0)
+            s2 = state(pg)["sig"]
+            ck("จับใบที่ไม่ได้เลือก ย้ายใบเดียว", s2 == ["B:หน้า 2", "B:หน้า 3", "A:หน้า 1", "B:หน้า 1", "A:หน้า 2"], str(s2))
+
+            # บันทึกจริง เนื้อหาในไฟล์ตามลำดับบนจอ
+            pg.click("button.s2-cta:has-text('บันทึก'), .ws-footer button:has-text('บันทึก')")
+            pg.wait_for_selector(".result button:has-text('ดาวน์โหลด')", timeout=90000)
+            out = td / "multi_drag.pdf"
+            with pg.expect_download(timeout=60000) as dl:
+                pg.click(".result button:has-text('ดาวน์โหลด')")
+            dl.value.save_as(str(out))
+            import fitz, re
+            doc = fitz.open(str(out))
+            got = [(re.search(r"\b([AB]\d)\b", d.get_text()) or [None, "?"])[1] for d in doc]
+            doc.close()
+            ck("ไฟล์ที่บันทึกเรียง B2 B3 A1 B1 A2 ตามจอ", got == ["B2", "B3", "A1", "B1", "A2"], str(got))
+            ctx.close()
+        section("⑤ข ลากหลายหน้าพร้อมกัน ตามลำดับที่กดเลือก", s5b)
+
         # ── ⑥ ดูหน้าใหญ่ ────────────────────────────────────────────────────
         def s6():
             ctx, pg = desk()

@@ -129,7 +129,7 @@ with sync_playwright() as pw:
     ck("การ์ดไม่มีบรรทัดเล็กใต้ตัวเลข (พี่สั่งแยกเป็นการ์ด)", page.locator("#chips .chip .s").count(), 0)
     ck("ไม่มีกล่องรายละเอียด และไฟล์ปกติไม่มีคำเตือนสีแดง (พี่ปอนด์ 04/12/2026)", (page.locator("details:not(.per)").count(), page.locator("#notes p.warn").count()), (0, 0))
     # พี่ปอนด์ 05/12/2026 คอลัมน์ที่ไม่ได้ใช้ขึ้นแถบเหลือง ไม่ตีกลับ ไม่หายเงียบ
-    ck("แถบเหลืองบอกคอลัมน์ draftContract ที่ไม่ติดไปไฟล์ผล", page.inner_text("#s4 #unused").strip() if page.locator("#s4 #unused:visible").count() else None, "คอลัมน์ที่ไม่ได้ใช้: Reject reason, Task status, Remark CPA")
+    ck("แถบเหลืองบอกคอลัมน์ draftContract ที่ไม่ติดไปไฟล์ผล", page.inner_text("#s4 #unused").strip() if page.locator("#s4 #unused:visible").count() else None, "คอลัมน์ที่ไม่ได้ใช้: Task status, Remark CPA")
     ck("แถบอยู่ขั้นโหลดไฟล์ เหลืองเรียบไม่มีขอบ (พี่ปอนด์ 05/12/2026)", page.eval_on_selector("#s4 #unused", "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopStyle]") if page.locator("#s4 #unused").count() else None, ["rgb(255, 250, 230)", "none"])
     names = page.locator("#people label").all_inner_texts()
     ck("รายชื่อจาก Assign เรียงตามจำนวน", [re.split(r"\d", n)[0].strip() for n in names], ["กิ๊ก", "ปีม", "น้อง"])
@@ -310,7 +310,10 @@ with sync_playwright() as pw:
     ck("มีตัวกรองครอบทั้งตาราง (ตัวกรองของ Table)", wb["Draft"].tables["tblDraft"].autoFilter.ref if "tblDraft" in dict(wb["Draft"].tables.items()) else wb["Draft"].auto_filter.ref, "A1:V13")
     hh, hr = rows_of(wb["History"])
     ck("History = D001..D003", sorted(r[0] for r in hr), [code("D", n) for n in (1, 2, 3)])
-    ck("History คงคอลัมน์เดิม 24 ตัด Remark CPA เหลือ 23 + Moved Out Date + Moved Out Round", (len(hh), hh[-2], hh[-1]), (25, "Moved Out Date", "Moved Out Round"))
+    # ‼️ 05/12/2026 พี่ปอนด์: History ตาม taskList ห้ามตั้งชื่อคอลัมน์เอง (รุ่นเดิมคงหัวเดิม Reject reason โผล่ในไฟล์ผล)
+    _dh = [c.value for c in wb["Draft"][1]]
+    ck("History คอลัมน์ชุดเดียวกับชีต Draft ต่อด้วย Moved Out Date , Moved Out Round", (hh[:-2] == _dh, hh[-2], hh[-1]), (True, "Moved Out Date", "Moved Out Round"))
+    ck("ไฟล์ผลไม่มีคอลัมน์ชื่อเก่า Reject reason ทั้ง Draft และ History (เติมเข้า Rejected Reason แทน)", [h for h in _dh + hh if str(h).strip().lower() == "reject reason"], [])
     ck("ออกจาก Draft ครั้งแรก รอบ 1 ทุกแถว", [r[-1] for r in hr], [1, 1, 1])
     ck("History ค่า Assign Status CPA เดิม + วันที่ย้ายวันนี้", {(r[hh.index("Assign")], r[hh.index("Status CPA")], r[-2]) for r in hr},
        {("กิ๊ก", "Done", datetime.datetime(TODAY.year, TODAY.month, TODAY.day))})
@@ -418,7 +421,7 @@ with sync_playwright() as pw:
     _hh = [c.value for c in _dws[1]]
     _hs = _hw.create_sheet("History")
     _hs.append(_hh)
-    _hr = [None] * len(_hh); _hr[0] = code("H", 1); _hr[_hh.index("Assign")] = "คนในประวัติ"
+    _hr = [None] * len(_hh); _hr[0] = code("H", 1); _hr[_hh.index("Assign")] = "คนในประวัติ"; _hr[_hh.index("Reject reason")] = "เหตุสมมติจากชื่อเก่า"
     _hs.append(_hr)
     _hs.append(list(_hr))   # History ซ้ำทุกช่อง (ไฟล์จริงของทีมมี 51 แถว พี่ปอนด์เคาะ 05/12/2026 เหลือแถวเดียว)
     DRAFTH = TMP / "histname" / "draftContract.xlsx"; DRAFTH.parent.mkdir(exist_ok=True)
@@ -438,6 +441,8 @@ with sync_playwright() as pw:
     _fn, _fo = download(page)
     _hw2 = openpyxl.load_workbook(_fo)
     _hh2, _hr2 = rows_of(_hw2["History"])
+    ck("History: ค่าในคอลัมน์ชื่อเก่า Reject reason ย้ายมาอยู่ Rejected Reason (พี่ปอนด์ 05/12/2026)",
+       ([r[_hh2.index("Rejected Reason")] for r in _hr2 if r[0] == code("H", 1)], "Reject reason" in _hh2), (["เหตุสมมติจากชื่อเก่า"], False))
     ck("ไฟล์ผล History รหัสที่ซ้ำทุกช่องเหลือแถวเดียว รอบ 1", [(r[_hh2.index("Moved Out Round")]) for r in _hr2 if r[0] == code("H", 1)], [1])
     page.fill("#newName", "คนในประวัติ"); page.click("#addName"); page.wait_for_timeout(300)
     _pv2 = page.locator("#people input").evaluate_all("els => els.map(e => e.value)")

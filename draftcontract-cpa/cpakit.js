@@ -14,6 +14,10 @@ export const COL = { key: "Contract Code", assign: "Assign", remark: "Remark CPA
 // Remark CPA เอาออกจากทุกไฟล์ (พี่ปอนด์สั่ง 04/12/2026) งานที่ทำแล้วดูจาก Status CPA แทน ; ไฟล์รุ่นเก่าที่ยังมีคอลัมน์นี้อ่านได้แต่ไม่ส่งต่อ
 export const CARRY = [COL.assign, COL.dateAssign, COL.status, COL.submit];
 export const DROP = [COL.remark];
+/* ชื่อเก่าของคอลัมน์ (พี่ปอนด์ 05/12/2026): ไฟล์ของทีมมี Reject reason ซึ่งคือเรื่องเดียวกับ Rejected Reason ของ taskList
+   ช่องที่ว่างเติมจากคอลัมน์ชื่อเดียวกันในไฟล์เดิมก่อน แล้วค่อยชื่อเก่า ; ไฟล์ผลมีแต่ชื่อตาม taskList */
+export const ALIASES = { "Rejected Reason": ["Reject reason"] };
+const aliasOf = (h) => Object.keys(ALIASES).find((t) => ALIASES[t].some((a) => findCol([a], h) >= 0)) || null;
 // ตัวเลือก Status CPA กำหนดตายตัว (พี่ปอนด์ 04/12/2026) เพิ่มตัวเลือกแก้ที่นี่ที่เดียว ใช้ทั้ง template และไฟล์ผลประจำวัน
 export const STATUS_CPA = ["Cancel", "Done", "Reject", "Remark"]; // พี่ปอนด์ 04/12/2026 , เอา Back to Draft ออก 05/12/2026
 export const DRAFT_SHEET = "Draft";
@@ -60,6 +64,9 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
     s, rank,
     key: needCol(s, COL.key, s === draft ? "Draft Contract (ชีต " + s.name + ")" : "Draft Contract (ชีต " + s.name + ")"),
     a: findCol(s.header, COL.assign), carry: CARRY.map((c) => findCol(s.header, c)),
+    // ช่องของ taskList ที่ว่างแล้วเติมจากไฟล์เดิมได้: [ลำดับใน taskList, [คอลัมน์ชื่อเดียวกัน, ชื่อเก่า] ในไฟล์เดิม]
+    fill: Object.keys(ALIASES).map((t) => [findCol(task.header, t), [t, ...ALIASES[t]].map((c) => findCol(s.header, c)).filter((j) => j >= 0)])
+      .filter(([t, from]) => t >= 0 && from.length),
   }));
 
   const taskKeys = new Set();
@@ -103,6 +110,7 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
       return [...out, ...CARRY.map(() => null)];
     }
     const g = (c) => (c >= 0 ? text(hit.row[c]) : null);
+    for (const [t, from] of hit.src.fill) if (isBlank(out[t])) for (const j of from) { const v = text(hit.row[j]); if (v != null) { out[t] = v; break; } }
     const a = g(hit.src.a);
     if (hit.src.rank === 1) returned++;
     if (a == null) { status.push("noassign"); if (assignBlank) toAssign.push(i); }
@@ -114,19 +122,25 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
      ① แถวของ History เดิมเก็บครบทุกแถว แม้รหัสนั้นกลับมาอยู่ใน taskList แล้วก็ไม่ลบ
      ② แถวของ Draft เดิมที่วันนี้ไม่อยู่ใน taskList ต่อท้ายพร้อม Moved Out Date = วันนี้
      ③ Moved Out Round = ครั้งที่เท่าไรที่รหัสนี้ออกจาก Draft นับตามลำดับใน History ; 2 ขึ้นไป = เคยถูก Reject กลับมาแล้วออกอีก */
+  /* ‼️ 05/12/2026 พี่ปอนด์: History ต้องตาม taskList ห้ามตั้งชื่อคอลัมน์เอง คอลัมน์ชุดเดียวกับชีต Draft ของไฟล์ผล + Moved Out Date + Moved Out Round
+     รุ่นเดิมรวมหัวทุกชีต คอลัมน์เก่าอย่าง Reject reason โผล่ในไฟล์ผล ; คอลัมน์ที่ไม่ใช้ขึ้นแถบเหลืองแทน */
   const historyHeader = [];
   const addHead = (h) => { if (findCol(historyHeader, h) < 0) historyHeader.push(h); };
   const ordered = [...srcs].sort((x, y) => y.rank - x.rank); // History เดิมก่อน แล้ว Draft เดิม เรียงตามเวลา
-  const tail = (h) => findCol([COL.moved, COL.round], h) >= 0; // สองคอลัมน์นี้ต่อท้ายสุดเสมอ คอลัมน์ใหม่ของรอบหลังแทรกก่อนหน้า
   const dropped = (h) => findCol(DROP, h) >= 0;
-  for (const src of ordered) src.s.header.filter((h) => !tail(h) && !dropped(h)).forEach(addHead);
+  draftHeader.filter((h) => !dropped(h)).forEach(addHead);
   addHead(COL.moved);
   addHead(COL.round);
+  // เรียงแบบ Template ตั้งแต่ตรงนี้ ให้ตรงกับไฟล์ที่เขียนออกไป วันถัดไป History เดิมหัวตรงกันพอดี ใช้แถวเดิมได้ไม่ต้องคัดลอก (ล้านแถว)
+  const tOrder = templateOrder(historyHeader);
+  historyHeader.splice(0, historyHeader.length, ...tOrder.map((i) => historyHeader[i]));
   const movedCol = findCol(historyHeader, COL.moved), roundCol = findCol(historyHeader, COL.round), hKey = findCol(historyHeader, COL.key);
   const historyRows = [];
   let moved = 0, keptHistory = 0;
   for (const src of ordered) {
     const map = src.s.header.map((h) => findCol(historyHeader, h));
+    // ชื่อเก่าเติมช่องชื่อใหม่ที่ว่าง (ไฟล์ที่มีแต่ชื่อเก่าก็ได้ค่ามาครบ)
+    const alias = src.s.header.map((h, c) => [c, map[c] < 0 && aliasOf(h) ? findCol(historyHeader, aliasOf(h)) : -1]).filter(([, j]) => j >= 0);
     // History เดิมที่คอลัมน์เรียงตรงกันอยู่แล้ว ใช้แถวเดิมเลย ไม่สร้างสำเนา (ล้านแถวคือหลายร้อย MB 05/12/2026)
     // แก้แค่ช่อง Moved Out Round ซึ่งคำนวณใหม่ทุกรอบ ; ช่องที่ไม่มีในแถวอ่านได้ undefined ทุกที่ถือเป็นว่าง
     const same = src.rank === 1 && map.every((j, c) => j === c);
@@ -137,6 +151,7 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
       if (same) { historyRows.push(row); keptHistory++; continue; }
       const out = new Array(historyHeader.length).fill(null);
       map.forEach((j, c) => { if (j >= 0) out[j] = row[c] ?? null; });
+      for (const [c, j] of alias) if (isBlank(out[j]) && !isBlank(row[c])) out[j] = row[c];
       if (src.rank === 0) { out[movedCol] = today; moved++; } else keptHistory++;
       historyRows.push(out);
     }
@@ -481,6 +496,13 @@ export function ceDate(v) {
 
 /** คอลัมน์ของ draftContract ที่ไม่ติดไปชีต Draft ของไฟล์ผล (ไม่อยู่ใน taskList และไม่ใช่คอลัมน์ของทีม) เรียงตามไฟล์ หัวว่างไม่นับ
  *  พี่ปอนด์ 05/12/2026: ไม่ตีกลับ ไม่เอามาชน แต่ขึ้นแถบเหลืองบอก คนใช้จะได้รู้ว่าข้อมูลคอลัมน์นั้นไม่ไปต่อ ไม่ใช่หายเงียบ */
-export function unusedColumns(p, header) {
-  return (header || []).filter((h) => !isBlank(h) && findCol(p.draftHeader, h) < 0).map((h) => String(h).trim());
+export function unusedColumns(p, header, ...more) {
+  const seen = new Set(), out = [];
+  for (const h of [header, ...more].flatMap((x) => x || [])) {
+    if (isBlank(h) || findCol(p.draftHeader, h) >= 0 || findCol(p.historyHeader || [], h) >= 0) continue;
+    if (aliasOf(h) && findCol(p.draftHeader, aliasOf(h)) >= 0) continue;   // ชื่อเก่าที่เอาไปเติมแล้ว ไม่นับว่าไม่ได้ใช้
+    const t = String(h).trim();
+    if (!seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); }
+  }
+  return out;
 }

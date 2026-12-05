@@ -291,7 +291,7 @@ function renderSummary() {
   // แถวที่ตัดออกต้องบอก ไม่หายเงียบ (พี่ปอนด์เคาะ 05/12/2026 แถวซ้ำทุกช่องเหลือแถวเดียว)
   if (st.dupHistory) n.push(el("p", { class: "note" }, `History มีแถวซ้ำกันทุกช่อง ${fmt(st.dupHistory)} แถว เก็บไว้แถวเดียว`));
   // คอลัมน์ที่ไม่ได้ใช้ อยู่ตรงขั้นโหลดไฟล์ ข้อความสั้น เหลืองเรียบ (พี่ปอนด์ 05/12/2026)
-  const un = unusedColumns(S.p, S.src.draft.header);
+  const un = unusedColumns(S.p, S.src.draft.header, S.src.history && S.src.history.header); // History ตาม taskList เหมือนกัน คอลัมน์ที่ตัดทิ้งต้องบอก
   $("#unused").hidden = !un.length;
   $("#unused").textContent = un.length ? `คอลัมน์ที่ไม่ได้ใช้: ${un.join(", ")}` : ""; // แถบเหลือง
   $("#notes").replaceChildren(...n);

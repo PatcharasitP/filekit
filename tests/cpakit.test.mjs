@@ -60,9 +60,12 @@ run("plan แรก", () => {
   ck("แถวใหม่ Assign ว่างก่อนแบ่ง", p.draftRows[11].slice(3), [null, null, null, null]);
   ck("ค่าเริ่มต้นแบ่งเฉพาะแถวใหม่ (งานเดิมที่ Assign ว่างคงว่างตามประวัติ พี่เคาะ 03/12/2026)", p.toAssign, [8, 9, 10, 11]);
   ck("สถิติ", p.stats, { task: 12, found: 6, noassign: 2, new: 4, moved: 3, keptHistory: 0, returned: 0, dupKeys: 1, blankTaskKeys: 0, skippedBlankDraft: 1, dupHistory: 0 });
-  ck("หัวชีต History = หัว Draft เดิมที่ตัด Remark CPA + Moved Out Date + Moved Out Round", p.historyHeader, [...DRAFT_HEAD.filter((h) => h !== "Remark CPA"), "Moved Out Date", "Moved Out Round"]);
+  // ‼️ 05/12/2026 พี่ปอนด์: History ตาม taskList ห้ามตั้งชื่อคอลัมน์เอง (เดิมรวมหัวทุกชีต คอลัมน์เก่าโผล่ในไฟล์ผล)
+  // เรียงแบบ Template เหมือนไฟล์ที่เขียนออก วันถัดไปหัวตรงกันพอดี ไม่ต้องคัดลอก History ล้านแถว
+  ck("หัวชีต History = คอลัมน์ชีต Draft ของไฟล์ผล (taskList + คอลัมน์ทีม) เรียงแบบ Template + Moved Out Date + Moved Out Round", p.historyHeader, ["Contract Code", "Assign", "Status CPA", "Submit Date CPA", "Location Id", "Start Date", "Date Assign", "Moved Out Date", "Moved Out Round"]);
   ck("ออกจาก Draft ครั้งแรก รอบ = 1", p.historyRows.map((r) => r[8]), [1, 1, 1]);
-  ck("History = D001..D003 พร้อมค่าเดิมและวันที่วันนี้", p.historyRows.map((r) => [r[0], r[5], r[6], r[7]]),
+  const HX = (n) => p.historyHeader.indexOf(n);
+  ck("History = D001..D003 พร้อมค่าเดิมและวันที่วันนี้", p.historyRows.map((r) => [r[0], r[HX("Assign")], r[HX("Status CPA")], r[HX("Moved Out Date")]]),
     [1, 2, 3].map((n) => [code("D", n), "กิ๊ก", "Done", TODAY]));
   ck("รายชื่อจาก Assign เรียงตามจำนวนงาน", p.names, [{ name: "กิ๊ก", count: 5 }, { name: "ปีม", count: 3 }, { name: "น้อง", count: 1 }]);
 });
@@ -138,7 +141,8 @@ run("ไฟล์รอบก่อนเป็นผลของหน้าน
   const h0 = { name: "History", header: ["Contract Code", "Assign", "Moved Out Date", "Moved Out Round"], rows: [[code("Q", 1), "ปีม", d(2026, 11, 20), 1]] };
   const d0 = { name: "Draft", header: ["Contract Code", "Submit Date to Draft", "Assign"], rows: [[code("Q", 2), d(2026, 12, 1), "กิ๊ก"]] };
   const p3 = need("plan")({ task: { header: TASK_HEAD, rows: [] }, draft: d0, history: h0, today: TODAY });
-  ck("Moved Out Date กับ Moved Out Round อยู่ท้ายสุดเสมอ คอลัมน์ใหม่ไปอยู่ก่อนหน้า", p3.historyHeader, ["Contract Code", "Assign", "Submit Date to Draft", "Moved Out Date", "Moved Out Round"]);
+  ck("History ตามหัว taskList คอลัมน์ที่มีแค่ในไฟล์เดิม (Submit Date to Draft) ไม่ติดมา Moved Out ท้ายสุด", p3.historyHeader, ["Contract Code", "Assign", "Status CPA", "Submit Date CPA", "Location Id", "Start Date", "Date Assign", "Moved Out Date", "Moved Out Round"]);
+  ck("คอลัมน์ที่ไม่ติดไปไฟล์ผล ขึ้นแถบเหลือง ทั้งจาก Draft และ History", K.unusedColumns(p3, d0.header, h0.header), ["Submit Date to Draft"]);
 });
 
 run("งานถูก Reject วนกลับมาแล้วออกจาก Draft อีกครั้ง (พี่ปอนด์ถาม 03/12/2026)", () => {
@@ -147,7 +151,8 @@ run("งานถูก Reject วนกลับมาแล้วออกจ�
   const dL = { name: "Draft", header: DRAFT_HEAD, rows: [dr(code("L", 1), "น้อง", "Back to draft 3rd", d(2026, 12, 2))] };
   const p = need("plan")({ task: t2, draft: dL, history, today: TODAY });
   const L = p.historyRows.filter((r) => r[0] === code("L", 1));
-  ck("L001 มี 2 แถวใน History รอบ 1 กับรอบ 2", L.map((r) => [r[6], r[7], r[8]]), [["Back to Draft", d(2026, 11, 20), 1], ["Back to Draft", TODAY, 2]]);
+  const LX = (n) => p.historyHeader.indexOf(n);
+  ck("L001 มี 2 แถวใน History รอบ 1 กับรอบ 2", L.map((r) => [r[LX("Status CPA")], r[LX("Moved Out Date")], r[LX("Moved Out Round")]]), [["Back to Draft", d(2026, 11, 20), 1], ["Back to Draft", TODAY, 2]]);
   const oldNoRound = { ...history, header: [...DRAFT_HEAD, "Moved Out Date"] };
   ck("History เก่าที่ยังไม่มีคอลัมน์รอบ เติมให้เอง", need("plan")({ task: t2, draft: dL, history: oldNoRound, today: TODAY }).historyRows.map((r) => r[8]), [1, 1, 2]);
 });
@@ -319,6 +324,30 @@ run("History แถวซ้ำทุกช่องเหลือแถวเ�
   ck("นับแถวที่ตัดออกไว้บอกผู้ใช้", p.stats.dupHistory, 2);
   const p0 = K.plan({ task, draft, history, today: TODAY, assignBlank: true });
   ck("ไฟล์ไม่มีแถวซ้ำ ไม่ตัดอะไร", p0.stats.dupHistory, 0);
+});
+run("Reject reason ชื่อเก่า เติม Rejected Reason ที่ว่าง ไฟล์ผลไม่มีคอลัมน์ชื่อเก่า (พี่ปอนด์ 05/12/2026)", () => {
+  const TH = ["Contract Code", "Rejected Reason"];
+  const t = { header: TH, rows: [[code("J", 1), null], [code("J", 2), "จาก taskList"], [code("J", 3), null]] };
+  const DH2 = ["Contract Code", "Assign", "Reject reason", "Status CPA"];
+  const dft = { name: "Draft", header: DH2, rows: [[code("J", 1), "ปีม", "เหตุเดิม 1", null], [code("J", 2), "ปีม", "เหตุเดิม 2", null],
+    [code("J", 3), "ปีม", null, null], [code("J", 9), "กิ๊ก", "เหตุที่ย้ายออก", "Done"]] };
+  const his = { name: "History", header: [...DH2, "Extra Old", "Moved Out Date"], rows: [[code("J", 8), "กิ๊ก", "เหตุใน History", "Done", "x", d(2026, 11, 20)]] };
+  const p = K.plan({ task: t, draft: dft, history: his, today: TODAY });
+  const rr = p.draftHeader.indexOf("Rejected Reason");
+  ck("Draft: taskList ว่าง เติมจาก Reject reason , taskList มีค่าใช้ของ taskList , ทั้งคู่ว่างคงว่าง", p.draftRows.map((r) => r[rr]), ["เหตุเดิม 1", "จาก taskList", null]);
+  ck("ไฟล์ผลไม่มีคอลัมน์ชื่อเก่าและคอลัมน์ที่ตั้งเอง ทั้ง Draft และ History", [p.draftHeader, p.historyHeader].map((h) => h.filter((x) => /reject reason|extra old/i.test(x))), [[], []]);
+  const hr = p.historyHeader.indexOf("Rejected Reason");
+  ck("History: ค่าจาก Reject reason ย้ายมาอยู่ Rejected Reason ทั้งแถวเดิมและแถวที่ย้ายออกวันนี้", p.historyRows.map((r) => [r[0].slice(3, 7), r[hr]]), [["J008", "เหตุใน History"], ["J009", "เหตุที่ย้ายออก"]]);
+  ck("แถบเหลือง: Reject reason ใช้แล้วไม่ขึ้น , Extra Old ไม่ได้ใช้ขึ้น", K.unusedColumns(p, dft.header, his.header), ["Extra Old"]);
+  // วันถัดไป: ไฟล์ผลไม่มี Reject reason แล้ว taskList ยังว่าง ค่าที่เติมไว้ต้องไม่หาย
+  const out = { name: "Draft", header: p.draftHeader, rows: p.draftRows };
+  const p2 = K.plan({ task: t, draft: out, history: { name: "History", header: p.historyHeader, rows: p.historyRows }, today: TODAY });
+  ck("วันถัดไป taskList ยังว่าง ค่าที่เติมไว้ไม่หาย", p2.draftRows.map((r) => r[rr]), ["เหตุเดิม 1", "จาก taskList", null]);
+  // History ของไฟล์ผลหัวเรียงแบบ Template อยู่แล้ว วันถัดไปต้องใช้แถวเดิมตรง ๆ ไม่คัดลอก (History ล้านแถวไม่ช้าลง)
+  const wr = K.reorder(p.historyHeader, p.historyRows, K.templateOrder(p.historyHeader));   // แบบที่ buildFile เขียนลงไฟล์
+  const hIn = { name: "History", header: wr.header, rows: wr.rows };
+  const p3 = K.plan({ task: t, draft: out, history: hIn, today: TODAY });
+  ck("วันถัดไป History เดิมใช้แถวเดิม ไม่สร้างสำเนา", hIn.rows.every((r) => p3.historyRows.includes(r)), true);
 });
 console.log("\n━━ ⑧ ตรวจไฟล์ก่อนชน ผิด = ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━");
 run("checkFile", () => {

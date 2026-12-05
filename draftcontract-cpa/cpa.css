@@ -173,3 +173,7 @@ details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2
   .tblwrap tr.q input{padding:5px 4px 5px 22px;background:var(--card) 6px 50%/12px 12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a94a6' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E")}
   .tblwrap tr.q input::placeholder{color:transparent}}
 .tbl tr.more td{color:var(--muted);font-size:13px;text-align:center;background:var(--soft)} /* แถวบอกว่ามีงานที่ไม่ได้โชว์ (05/12/2026) */
+/* บันทึกทับไฟล์ (พี่ปอนด์ 05/12/2026) อยู่บนสุด ปุ่มดาวน์โหลดลดเป็นปุ่มรองเมื่อมีปุ่มนี้ */
+#save:not([hidden])~#dl{background:var(--card);color:var(--red);border:1.5px solid var(--red);box-shadow:none}
+#save:not([hidden])~#dl:hover{background:#fff5f6}
+.savenote{margin:8px 2px 10px;font-size:13px;color:var(--muted)}

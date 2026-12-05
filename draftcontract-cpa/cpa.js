@@ -24,7 +24,7 @@ const fmt = (n) => Number(n).toLocaleString("th-TH");
 const size = (n) => (n < 1048576 ? `${fmt(Math.max(1, Math.round(n / 1024)))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const STORE = "cpa.people.v1";
 
-const S = { task: null, draftSheets: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, res: null, sel: null };
+const S = { task: null, draftSheets: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, res: null, sel: null, handles: {} };
 // S.sel = ชื่อที่ติ๊กในรอบนี้ ; null = ติ๊กทุกคน (ค่าเริ่มต้นทุกครั้งที่ใส่ไฟล์ พี่ปอนด์ 04/12/2026) ไม่จำข้ามวัน กันคนที่ลาเมื่อวานหลุดจากการแบ่งวันนี้
 
 /* ── อ่านไฟล์ ─────────────────────────────────────────────── */
@@ -180,8 +180,9 @@ async function downloadErrors(r) {
 function setupDrop(id, onFile) {
   const box = $(id);
   const input = box.querySelector("input");
-  const take = async (file) => {
+  const take = async (file, handle = null) => {
     if (!file) return;
+    S.handles[id] = handle;           // ที่จับไฟล์บนเครื่อง ใช้บันทึกทับ ; เลือกผ่านช่องเลือกไฟล์แบบเดิมไม่มี
     box.classList.remove("done", "bad");
     S.overrides = {}; S.tblOpen = undefined; S.tblQ = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวรอบก่อนไม่เกี่ยวกับไฟล์ใหม่ (เห็นจากภาพรอบสอง 03/12/2026 แถวขึ้น แก้ชื่อเอง ค้าง)
     box.querySelector("[data-file]").textContent = "กำลังอ่าน " + file.name;
@@ -203,8 +204,28 @@ function setupDrop(id, onFile) {
   input.addEventListener("change", () => take(input.files[0]));
   box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("over"); });
   box.addEventListener("dragleave", () => box.classList.remove("over"));
-  box.addEventListener("drop", (e) => { e.preventDefault(); box.classList.remove("over"); take(e.dataTransfer.files[0]); });
+  box.addEventListener("drop", (e) => {
+    e.preventDefault(); box.classList.remove("over");
+    const file = e.dataTransfer.files[0];
+    // ‼️ ต้องขอที่จับไฟล์ทันทีในเหตุการณ์ drop หลัง await รายการลากถูกล้างแล้ว
+    const hp = canSave && e.dataTransfer.items?.[0]?.getAsFileSystemHandle ? e.dataTransfer.items[0].getAsFileSystemHandle() : null;
+    (hp ? hp.catch(() => null) : Promise.resolve(null)).then((h) => take(file, h && h.kind === "file" ? h : null));
+  });
+  // กดเลือกไฟล์: เบราว์เซอร์ที่ให้ที่จับไฟล์ได้ (Chrome Edge) ใช้ตัวเลือกไฟล์ที่บันทึกทับได้ อื่น ๆ ใช้ช่องเลือกไฟล์เดิม
+  let viaInput = false;              // ตัวเลือกไฟล์แบบใหม่ใช้ไม่ได้ ถอยไปช่องเดิม ห้ามวนกลับมาที่ตัวเลือกใหม่อีก
+  if (canSave) box.addEventListener("click", async (e) => {
+    if (viaInput) { viaInput = false; return; }
+    e.preventDefault();
+    let h;
+    try { [h] = await window.showOpenFilePicker({ types: [{ description: "Excel / CSV", accept: {
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"], "application/vnd.ms-excel": [".xls"], "text/csv": [".csv"] } }] }); }
+    catch (err) { if (err && err.name === "AbortError") return; viaInput = true; input.click(); return; }   // กดยกเลิก = ไม่ทำอะไร ; ใช้ไม่ได้ = ช่องเดิม
+    take(await h.getFile(), h);
+  });
 }
+/* บันทึกทับไฟล์ draftContract ที่แนบ (พี่ปอนด์ 05/12/2026 "เขียนทับไฟล์ที่เราแนบลงไปได้เลย")
+   ใช้ File System Access API มีใน Chrome Edge บนคอมเท่านั้น เบราว์เซอร์อื่นไม่โชว์ปุ่ม ยังดาวน์โหลดได้ตามเดิม */
+const canSave = typeof window.showOpenFilePicker === "function";
 
 function loadPeople() {
   try { const v = JSON.parse(localStorage.getItem(STORE) || "{}"); return { extra: v.extra || [] }; }
@@ -448,6 +469,12 @@ function renderTable() {
 
 function renderDownload() {
   const name = outName(S.p.today);
+  // บันทึกทับได้เมื่อได้ที่จับไฟล์ .xlsx มาจากการลากวางหรือตัวเลือกไฟล์ (ไฟล์ CSV เขียน xlsx ทับไม่ได้)
+  const h = S.handles["#dropDraft"];
+  const ok = !!h && /\.xlsx$/i.test(h.name);
+  $("#save").hidden = !ok;
+  if (!ok) $("#saveNote").hidden = true;   // ‼️ ไม่มีคำอธิบายใต้ปุ่มโหลด (พี่ปอนด์ 04/12/2026) บรรทัดนี้ขึ้นเฉพาะตอนบอกผลการบันทึก
+  if (ok) $("#saveText").replaceChildren("บันทึกทับไฟล์ ", el("span", { class: "nw" }, h.name));
   $("#dlText").replaceChildren("ดาวน์โหลดไฟล์ ", el("span", { class: "nw" }, name)); // ชื่อไฟล์ไม่ขาดกลางวันที่บนมือถือ
   $("#imgText").replaceChildren("ดาวน์โหลดรูป ", el("span", { class: "nw" }, name.replace(/\.xlsx$/, ".png"))); // แบบเดียวกับปุ่มไฟล์ (พี่ปอนด์ 04/12/2026)
 }
@@ -720,6 +747,38 @@ async function downloadImage() {
   btn.disabled = false;
 }
 
+async function saveOver() {
+  const h = S.handles["#dropDraft"];
+  if (!h) return;
+  const btn = $("#save");
+  btn.disabled = true;
+  const note = $("#saveNote");
+  const say = (t) => { note.textContent = t; note.hidden = false; };
+  let w = null;
+  try {
+    // ขอสิทธิ์เขียนตอนกดปุ่ม (ต้องเป็นจังหวะที่คนกด) แล้วค่อยสร้างไฟล์
+    if (h.queryPermission && (await h.queryPermission({ mode: "readwrite" })) !== "granted"
+        && (await h.requestPermission({ mode: "readwrite" })) !== "granted") {
+      say("ยังไม่ได้อนุญาตให้แก้ไฟล์ ไฟล์เดิมยังไม่ถูกแก้ ดาวน์โหลดแทนได้"); return;
+    }
+    const blob = await buildFile(S.p, S.res, (k, n) => { $("#saveText").textContent = `กำลังเขียนไฟล์ ${Math.round((100 * k) / n)}%`; });
+    w = await h.createWritable();
+    await w.write(blob);
+    await w.close(); w = null;
+    const t = new Date();
+    say(`บันทึกทับ ${h.name} แล้ว ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")} น.`);
+  } catch (e) {
+    if (w) { try { await w.abort(); } catch { /* ปิดไม่ได้ก็ไม่เป็นไร ไฟล์ชั่วคราวถูกทิ้ง */ } }
+    // ‼️ ไฟล์เปิดค้างใน Excel เขียนทับไม่ได้ (Windows ล็อกไฟล์) ไฟล์เดิมยังอยู่ครบ เพราะเขียนลงไฟล์ชั่วคราวก่อนแล้วค่อยสลับ
+    const busy = e && /NoModificationAllowed|InvalidModification|InvalidState/.test(e.name || "");
+    say(busy ? `เขียนทับ ${h.name} ไม่ได้ ไฟล์อาจเปิดอยู่ใน Excel ปิดไฟล์แล้วกดใหม่ ไฟล์เดิมยังไม่ถูกแก้`
+                            : `เขียนทับไม่สำเร็จ ${e.message || e} ไฟล์เดิมยังไม่ถูกแก้ ดาวน์โหลดแทนได้`);
+  } finally {
+    renderDownload();
+    btn.disabled = false;
+  }
+}
+
 async function download() {
   const btn = $("#dl");
   btn.disabled = true;
@@ -770,6 +829,7 @@ $("#tblBox > summary").addEventListener("click", () => { S.tblOpen = !$("#tblBox
 $("#tblBox").addEventListener("toggle", () => { if ($("#tblBox").open && !$("#tbl").children.length && S.p) renderTable(); }); // กางแล้วค่อยสร้างแถว
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 $("#dl").addEventListener("click", download);
+$("#save").addEventListener("click", saveOver);
 $("#tpl").addEventListener("click", downloadTemplate);
 $("#img").addEventListener("click", downloadImage);
 document.documentElement.dataset.ready = "1";

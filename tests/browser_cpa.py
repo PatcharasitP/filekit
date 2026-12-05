@@ -451,6 +451,69 @@ with sync_playwright() as pw:
     page.click("#people label:has-text('คนในประวัติ') button.x"); page.wait_for_timeout(300)
     ck("กดเอาออกแล้วหายอีกครั้ง", "คนในประวัติ" in page.locator("#people input").evaluate_all("els => els.map(e => e.value)"), False)
 
+    print("\n━━ ⑥ฉ บันทึกทับไฟล์ draftContract ที่แนบ (พี่ปอนด์ 05/12/2026) ━━")
+    # เทสกดหน้าต่างเลือกไฟล์ของระบบไม่ได้ จึงแทน showOpenFilePicker ด้วยไฟล์ในพื้นที่ของเบราว์เซอร์ (OPFS) ที่มี createWritable จริง
+    import base64 as _b64
+    _ctx2 = br.new_context(accept_downloads=True, viewport={"width": 1280, "height": 900})
+    def _sec6f():
+        _ctx2.add_init_script("""(() => {
+          window.__pickName = 'draftContract.xlsx'; window.__closeFail = '';
+          window.showOpenFilePicker = async () => {
+            const root = await navigator.storage.getDirectory();
+            const h = await root.getFileHandle(window.__pickName);
+            if (window.__closeFail) { const real = h.createWritable.bind(h);
+              h.createWritable = async () => { const w = await real(); const c = w.close.bind(w);
+                w.close = async () => { await w.abort(); throw new DOMException('locked', window.__closeFail); }; return w; }; }
+            return [h]; };
+        })()""")
+        _pg = _ctx2.new_page()
+        _pg.goto(URL); _pg.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
+        _src = _b64.b64encode(DRAFT.read_bytes()).decode()
+        _pg.evaluate("""async ([b, n]) => { const root = await navigator.storage.getDirectory(); const h = await root.getFileHandle(n, { create: true });
+          const w = await h.createWritable(); await w.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await w.close(); }""", [_src, "draftContract.xlsx"])
+        put(_pg, "#dropTask", TASK)
+        ck("แนบผ่านช่องเลือกไฟล์เดิม (ไม่มีที่จับไฟล์) ไม่โชว์ปุ่มบันทึกทับ", (_pg.is_visible("#save")), False)
+        _pg.click("#dropDraft")
+        _pg.wait_for_function("() => document.querySelector('#dropDraft').matches('.done,.bad')", timeout=15000)
+        _pg.wait_for_selector("#s4:not([hidden])", timeout=10000)
+        ck("เลือกไฟล์ด้วยตัวเลือกที่บันทึกทับได้ ปุ่มบันทึกทับอยู่บนสุดเหนือปุ่มดาวน์โหลด บอกชื่อไฟล์",
+           (_pg.is_visible("#save"), " ".join(_pg.inner_text("#save").split()), _pg.evaluate("document.querySelector('#save').compareDocumentPosition(document.querySelector('#dl')) & 4")),
+           (True, "บันทึกทับไฟล์ draftContract.xlsx", 4))
+        ck("มีปุ่มบันทึกทับแล้ว ปุ่มดาวน์โหลดเป็นปุ่มรอง (พื้นขาว)", _pg.evaluate("getComputedStyle(document.querySelector('#dl')).backgroundColor") in ("rgb(255, 255, 255)",), True)
+        ck("ก่อนกดไม่มีข้อความใต้ปุ่ม (พี่ปอนด์ 04/12/2026 ไม่เอาคำอธิบายใต้ปุ่มโหลด)", _pg.is_visible("#saveNote"), False)
+        _pg.click("#save")
+        _pg.wait_for_function("() => /แล้ว|ไม่ได้|ไม่สำเร็จ/.test(document.querySelector('#saveNote').textContent)", timeout=30000)
+        ck("กดแล้วบอกว่าบันทึกทับแล้ว", _pg.inner_text("#saveNote").startswith("บันทึกทับ draftContract.xlsx แล้ว"), True)
+        _got = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); const f = await (await root.getFileHandle(n)).getFile();
+          const u = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }""", "draftContract.xlsx")
+        _over = TMP / "over" / "draftContract.xlsx"; _over.parent.mkdir(exist_ok=True); _over.write_bytes(_b64.b64decode(_got))
+        _ow = openpyxl.load_workbook(_over)
+        _oh, _orows = rows_of(_ow["Draft"])
+        ck("ไฟล์ที่ถูกเขียนทับคือไฟล์ผลวันนี้ ห้าชีต ทุกงานมีคนรับ", (_ow.sheetnames, len(_orows), all(r[_oh.index("Assign")] for r in _orows if r[0])),
+           (["Draft", "SummaryDraft", "History", "SummaryHistory", "How to fill"], 12, True))
+        # ไฟล์เปิดค้างใน Excel: ปิดตัวเขียนไม่ได้ ต้องบอกให้ปิดไฟล์ และไฟล์เดิมต้องไม่ถูกแก้
+        _pg.evaluate("""async ([b, n]) => { const root = await navigator.storage.getDirectory(); const h = await root.getFileHandle(n, { create: true });
+          const w = await h.createWritable(); await w.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await w.close(); window.__closeFail = 'NoModificationAllowedError'; }""", [_src, "draftContract.xlsx"])
+        _pg.click("#dropDraft")
+        _pg.wait_for_function("() => document.querySelector('#dropDraft').matches('.done,.bad')", timeout=15000)
+        _pg.click("#save")
+        _pg.wait_for_function("() => /ไม่ได้|ไม่สำเร็จ/.test(document.querySelector('#saveNote').textContent)", timeout=30000)
+        ck("ไฟล์เปิดค้างใน Excel บอกให้ปิดไฟล์ และบอกว่าไฟล์เดิมยังไม่ถูกแก้", ("Excel" in _pg.inner_text("#saveNote"), "ไฟล์เดิมยังไม่ถูกแก้" in _pg.inner_text("#saveNote")), (True, True))
+        _same = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); return (await (await root.getFileHandle(n)).getFile()).size; }""", "draftContract.xlsx")
+        ck("ไฟล์เดิมขนาดเท่าเดิม ไม่ถูกเขียนครึ่ง ๆ", _same, DRAFT.stat().st_size)
+        ck("ปุ่มบันทึกทับกดได้อีกหลังพลาด", _pg.is_enabled("#save"), True)
+        # แนบ CSV ผ่านตัวเลือก: เขียน xlsx ทับ csv ไม่ได้ ไม่โชว์ปุ่ม
+        _pg.evaluate("""async () => { const root = await navigator.storage.getDirectory(); const h = await root.getFileHandle('draftContract.csv', { create: true });
+          const w = await h.createWritable(); await w.write('Contract Code,Assign\\nZZXA001-2026-C001-0001,ปีม\\n'); await w.close(); window.__pickName = 'draftContract.csv'; window.__closeFail = ''; }""")
+        _pg.click("#dropDraft")
+        _pg.wait_for_function("() => document.querySelector('#dropDraft').matches('.done,.bad')", timeout=15000)
+        ck("แนบ CSV ไม่โชว์ปุ่มบันทึกทับ", _pg.is_visible("#save"), False)
+    try:
+        _sec6f()
+    except Exception as _e:   # รุ่นที่ไม่มีตัวเลือกไฟล์แบบใหม่จะค้างรอ ให้นับเป็นข้อไม่ผ่าน ไม่ใช่เทสล้ม
+        ck("หมวดบันทึกทับทำได้จนจบ", type(_e).__name__ + ": " + str(_e).splitlines()[0][:120], "จบ")
+    _ctx2.close()
+
     print("\n━━ ⑥ง หน้ากว้างขึ้น และตารางแบ่งงานพับได้เมื่องานเยอะ (พี่ปอนด์ 05/12/2026) ━━")
     page.set_viewport_size({"width": 1280, "height": 900})
     page.reload()

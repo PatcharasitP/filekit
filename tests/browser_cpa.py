@@ -210,7 +210,7 @@ with sync_playwright() as pw:
         import struct as _st
         ck("เป็นไฟล์ PNG กว้าง 1920 (คมพอส่งในแชท)", (head[:8] == b"\x89PNG\r\n\x1a\n", _st.unpack(">I", head[16:20])[0]), (True, 1920))
     wb = openpyxl.load_workbook(out)
-    ck("ชีต มี How to fill ท้ายสุดแบบ Template (พี่ปอนด์ 04/12/2026)", wb.sheetnames, ["Draft", "Summary Draft", "History", "Summary History", "How to fill"])
+    ck("ชีต มี How to fill ท้ายสุดแบบ Template (พี่ปอนด์ 04/12/2026)", wb.sheetnames, ["Draft", "SummaryDraft", "History", "SummaryHistory", "How to fill"])
     if "How to fill" in wb.sheetnames:
         _hf = [(r[0].value, r[1].value) for r in wb["How to fill"].iter_rows(min_row=2)]
         ck("How to fill ของไฟล์ผลมีทุกคอลัมน์ของชีต Draft บังคับแค่ Contract Code", ([c for c, _ in _hf][:-2] == [c.value for c in wb["Draft"][1]], [c for c, y in _hf if y == "Yes"]), (True, ["Contract Code"]))
@@ -218,7 +218,7 @@ with sync_playwright() as pw:
         _hx = {r[0].value: str(r[2].value or "") for r in wb["How to fill"].iter_rows(min_row=2)}
         ck("How to fill อธิบาย Moved Out Round ว่าวันเดียวกันรอบเดียวกัน และกลับมาแล้วออกอีกวันเป็นรอบ 2",
            ("same day share the same round" in _hx.get("Moved Out Round", ""), "left again on a later day" in _hx.get("Moved Out Round", ""), "Moved Out Date" in _hx), (True, True, True))
-    sm = [[c.value for c in r] for r in wb["Summary Draft"].iter_rows(min_row=3)]  # PivotTable วางที่ A3 ตัวกรองอยู่แถว 1
+    sm = [[c.value for c in r] for r in wb["SummaryDraft"].iter_rows(min_row=3)]  # PivotTable วางที่ A3 ตัวกรองอยู่แถว 1
     D2 = datetime.datetime(2026, 12, 2)
     # Remark ว่าง: ปีม A001 A003 A006 , กิ๊ก A004 , น้อง A005 + N003 (แก้ชื่อเอง) , B001 B002 L001 N001 N002 ตามที่ตารางบนจอแบ่ง ; Submit Date to Draft ทุกแถว 02/12/2026
     cnt = {"ปีม": 3, "กิ๊ก": 1, "น้อง": 1}
@@ -248,20 +248,20 @@ with sync_playwright() as pw:
         _wd.append([who, sum(_done[who].values())])
         _wd += [[k, v] for k, v in sorted(_done[who].items(), key=lambda kv: (kv[0] is None, kv[0] or 0))]
     _wd.append(["รวม", sum(sum(v.values()) for v in _done.values())])
-    ws_dn = wb["Summary History"] if "Summary History" in wb.sheetnames else None
+    ws_dn = wb["SummaryHistory"] if "SummaryHistory" in wb.sheetnames else None
     _got = [[c.value for c in r][:2] for r in ws_dn.iter_rows(min_row=3)] if ws_dn else None
-    ck("ชีต Summary History นับงานทำแล้วจาก History แยกคนแยก Submit Date CPA", _got, _wd)
+    ck("ชีต SummaryHistory นับงานทำแล้วจาก History แยกคนแยก Submit Date CPA", _got, _wd)
     _pd = ws_dn._pivots if ws_dn else []
-    ck("ชีต Summary History เป็น PivotTable จริง 1 ตัว", len(_pd), 1)
+    ck("ชีต SummaryHistory เป็น PivotTable จริง 1 ตัว", len(_pd), 1)
     if _pd:
         _pt = _pd[0]; _cf = [f.name for f in _pt.cache.cacheFields]
-        ck("Summary History เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", _pt.pivotFields[_cf.index("Submit Date CPA")].sortType, "ascending")
+        ck("SummaryHistory เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", _pt.pivotFields[_cf.index("Submit Date CPA")].sortType, "ascending")
         ck("PivotTable ที่สอง แถว Assign แล้ว Submit Date CPA กรอง Status CPA ดึงจาก tblHistory", ([_cf[f.x] for f in _pt.rowFields], [_cf[f.fld] for f in _pt.pageFields], _pt.cache.cacheSource.worksheetSource.name), (["Assign", "Submit Date CPA"], ["Status CPA"], "tblHistory"))
         _si = _pt.cache.cacheFields[_cf.index("Status CPA")].sharedItems
         _hidden = [i.h for i in _pt.pivotFields[_cf.index("Status CPA")].items if i.t in (None, "data")]
         ck("ตัวกรองซ่อนเฉพาะช่องว่าง (ช่องว่างอยู่ท้ายรายการ)", (_hidden[-1], any(_hidden[:-1])), (True, False))
-        ck("ตัวกรอง Summary History นับค่าใหม่ที่ทีมเติมทีหลัง (Excel จริงไม่นับ Cancel ที่เติมใหม่ 05/12/2026)", bool(_pt.pivotFields[_cf.index("Status CPA")].includeNewItemsInFilter), True)
-    ws_sm = wb["Summary Draft"]
+        ck("ตัวกรอง SummaryHistory นับค่าใหม่ที่ทีมเติมทีหลัง (Excel จริงไม่นับ Cancel ที่เติมใหม่ 05/12/2026)", bool(_pt.pivotFields[_cf.index("Status CPA")].includeNewItemsInFilter), True)
+    ws_sm = wb["SummaryDraft"]
     ck("แถวบนสุดของ Summary เป็นตัวกรอง Status CPA ว่าง", [ws_sm.cell(row=1, column=1).value, ws_sm.cell(row=1, column=2).value], ["Status CPA", "(blank)"])
     ck("วันที่ใน Summary รูปแบบ dd/mm/yyyy", ws_sm.cell(row=5, column=1).number_format, "dd/mm/yyyy")
     pv = ws_sm._pivots
@@ -273,7 +273,7 @@ with sync_playwright() as pw:
         _st = _zf2.ZipFile(out).read("xl/styles.xml").decode()
         _fmt = dict((int(i), c) for i, c in _re2.findall(r'<numFmt numFmtId="(\d+)" formatCode="([^"]+)"', _st))
         _di = cf.index("Submit Date to Draft")
-        ck("Summary Draft เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", pt.pivotFields[_di].sortType, "ascending")
+        ck("SummaryDraft เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", pt.pivotFields[_di].sortType, "ascending")
         ck("วันที่ใน PivotTable รูปแบบ dd/mm/yyyy (กติกาวันที่ของพี่ปอนด์)", (_fmt.get(pt.pivotFields[_di].numFmtId), _fmt.get(pt.cache.cacheFields[_di].numFmtId)), ("dd/mm/yyyy", "dd/mm/yyyy"))
         ck("PivotTable คำนวณใหม่เองตอนเปิดไฟล์ และดึงจาก Table tblDraft", (bool(pt.cache.refreshOnLoad), pt.cache.cacheSource.worksheetSource.name), (True, "tblDraft"))
         _rem = cf.index("Status CPA"); _it = pt.cache.cacheFields[_rem].sharedItems
@@ -537,8 +537,8 @@ with sync_playwright() as pw:
     tp = TMP / d.value.suggested_filename
     d.value.save_as(tp)
     tw = openpyxl.load_workbook(tp)
-    ck("template มีชีต Draft Summary History How to fill เหมือนไฟล์ผล (พี่ปอนด์ 04/12/2026)", tw.sheetnames, ["Draft", "Summary Draft", "History", "Summary History", "How to fill"])
-    _tp = tw["Summary History"]._pivots[0] if "Summary History" in tw.sheetnames and tw["Summary History"]._pivots else None
+    ck("template มีชีต Draft SummaryHistory How to fill เหมือนไฟล์ผล (พี่ปอนด์ 04/12/2026)", tw.sheetnames, ["Draft", "SummaryDraft", "History", "SummaryHistory", "How to fill"])
+    _tp = tw["SummaryHistory"]._pivots[0] if "SummaryHistory" in tw.sheetnames and tw["SummaryHistory"]._pivots else None
     if _tp:
         _tcf = [f.name for f in _tp.cache.cacheFields]; _ti = _tcf.index("Status CPA")
         import zipfile as _zf3, re as _re3
@@ -546,8 +546,8 @@ with sync_playwright() as pw:
         _blk = _re3.search(r'<cacheField name="Status CPA"[^>]*>(.*?)</cacheField>', _cx, _re3.S)
         _names = _re3.findall(r'<s v="([^"]*)"', _blk.group(1)) if _blk else []
         _vis = [_names[i.x] for i in _tp.pivotFields[_ti].items if i.t in (None, "data") and not i.h and i.x is not None and i.x < len(_names)]
-    ck("template Summary History ตัวกรองมี Status CPA ทุกค่าติ๊กไว้ (Template ว่าง Excel จริงนับแถวว่างด้วย 05/12/2026)", _vis if _tp else None, ["Cancel", "Done", "Reject", "Remark"])
-    ck("template ชีต Summary เป็น PivotTable และ Draft เป็น Table", (len(tw["Summary Draft"]._pivots) if "Summary Draft" in tw.sheetnames else 0, list(dict(tw["Draft"].tables.items()))), (1, ["tblDraft"]))
+    ck("template SummaryHistory ตัวกรองมี Status CPA ทุกค่าติ๊กไว้ (Template ว่าง Excel จริงนับแถวว่างด้วย 05/12/2026)", _vis if _tp else None, ["Cancel", "Done", "Reject", "Remark"])
+    ck("template ชีต Summary เป็น PivotTable และ Draft เป็น Table", (len(tw["SummaryDraft"]._pivots) if "SummaryDraft" in tw.sheetnames else 0, list(dict(tw["Draft"].tables.items()))), (1, ["tblDraft"]))
     _task_cols = next(csv.reader(open(TASK, encoding="utf-8-sig")))
     TPL_HEAD = tpl_order(_task_cols)   # ลำดับใหม่ พี่ปอนด์ 05/12/2026
     ck("หัวชีต Draft ของ template = 5 คอลัมน์หลักนำหน้า ไม่มี Remark CPA แล้วต่อคอลัมน์ที่เหลือของ taskList (พี่ปอนด์ 04/12/2026)", [c.value for c in tw["Draft"][1]], TPL_HEAD)

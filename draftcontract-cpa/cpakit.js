@@ -257,7 +257,8 @@ export function summary(p, rows) {
 }
 /* ชีตสรุปที่สองจาก History (พี่ปอนด์ 05/12/2026): งานที่ทำแล้ว = Status CPA มีค่า แยกคนแล้วแยกตาม Submit Date CPA */
 export const DONE_HEAD = "ทำแล้ว (Status CPA มีค่า)";
-export const SUMMARY_SHEETS = { pending: "Summary Draft", done: "Summary History" }; // ชื่อชีตที่บอกว่าสรุปอะไร (พี่ปอนด์ให้ฟ้าตั้ง 05/12/2026)
+// ‼️ 05/12/2026 พี่ปอนด์ขอชื่อติดกันไม่เว้นวรรค ทั้ง Template และไฟล์ผล
+export const SUMMARY_SHEETS = { pending: "SummaryDraft", done: "SummaryHistory" }; // ชื่อชีตที่บอกว่าสรุปอะไร (พี่ปอนด์ให้ฟ้าตั้ง 05/12/2026)
 export function summaryDone(p) {
   return tally(p.historyHeader, p.historyRows, COL.submit, true, `ไม่พบคอลัมน์ "${COL.submit}" ใน History จึงทำชีต ${SUMMARY_SHEETS.done} ไม่ได้`);
 }

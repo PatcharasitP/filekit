@@ -291,7 +291,7 @@ run("summaryDone สรุปงานทำแล้วจาก History รา
     ["(ยังไม่มีคนรับ)", 1], [d(2026, 12, 2), 1],
     ["รวม", 5],
   ]);
-  ck("ชื่อชีตสรุปสองชีต", K.SUMMARY_SHEETS, { pending: "Summary Draft", done: "Summary History" });
+  ck("ชื่อชีตสรุปสองชีต", K.SUMMARY_SHEETS, { pending: "SummaryDraft", done: "SummaryHistory" });
   ck("History ไม่มีคอลัมน์ Submit Date CPA = ฟ้องชื่อคอลัมน์", (() => { try { sd({ historyHeader: ["Contract Code", "Assign", "Status CPA"], historyRows: [] }); return ""; } catch (e) { return /Submit Date CPA/.test(e.message) ? "ok" : e.message; } })(), "ok");
 });
 run("History แถวซ้ำทุกช่องเหลือแถวเดียว และรอบย้ายออกนับตามวัน (พี่ปอนด์เคาะ 05/12/2026)", () => {

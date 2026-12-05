@@ -183,7 +183,7 @@ function setupDrop(id, onFile) {
   const take = async (file) => {
     if (!file) return;
     box.classList.remove("done", "bad");
-    S.overrides = {}; S.tblOpen = undefined; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวรอบก่อนไม่เกี่ยวกับไฟล์ใหม่ (เห็นจากภาพรอบสอง 03/12/2026 แถวขึ้น แก้ชื่อเอง ค้าง)
+    S.overrides = {}; S.tblOpen = undefined; S.tblQ = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวรอบก่อนไม่เกี่ยวกับไฟล์ใหม่ (เห็นจากภาพรอบสอง 03/12/2026 แถวขึ้น แก้ชื่อเอง ค้าง)
     box.querySelector("[data-file]").textContent = "กำลังอ่าน " + file.name;
     try {
       await onFile(file);
@@ -402,22 +402,48 @@ function renderTable() {
   $("#tblCnt").textContent = `${fmt(show.length)} งาน`;
   // พับอยู่ไม่ต้องสร้างแถว (งานใหม่หลักแสนถึงล้าน สร้างช่องเลือกทุกแถวหน้าค้าง 05/12/2026) กางเมื่อไหร่ค่อยสร้าง
   if (!box.open) { tbl.replaceChildren(); return; }
-  const more = show.length - TBL_SHOW_MAX;
-  const shown = more > 0 ? show.slice(0, TBL_SHOW_MAX) : show;
   const { names } = people();
   const opts = (cur) => {
     const list = [...new Set([...chosen(), ...names, ...(cur ? [cur] : [])])];
     return [el("option", { value: "" }, "(ว่าง)"), ...list.map((n) => el("option", { value: n, selected: n === cur }, n))];
   };
   const head = el("tr", {}, el("th", {}, "แถว"), el("th", {}, COL.key), locCol >= 0 ? el("th", { class: "loc" }, "Location Id") : null, el("th", {}, "Assign"));
-  const body = shown.map((i) => {
+  /* ช่องค้นหาใต้หัวทุกคอลัมน์ (พี่ปอนด์ 05/12/2026 "มีช่องค้นหาแต่ละอันเลย 4 ช่อง") ค้นจากทุกงาน ไม่ใช่แค่ที่โชว์
+     พิมพ์แล้ววาดเฉพาะแถว ช่องค้นหาไม่ถูกสร้างใหม่ โฟกัสไม่หลุด ; Assign ว่างค้นด้วยคำว่า ว่าง */
+  const cols = [["n", "แถว"], ["code", COL.key], ...(locCol >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
+  S.tblQ = S.tblQ || {};
+  const valOf = (i, k) => {
     const row = S.res.rows[i];
-    const sel = el("select", { "aria-label": `Assign แถว ${i + 2}`, onchange: (e) => { S.overrides[i] = e.target.value; tickIfPicked(e.target.value); redistribute(true); renderShare(); renderDownload(); } }, opts(row[S.p.ix.assign]));
-    return el("tr", {}, el("td", {}, String(i + 2)), el("td", { class: "code" }, row[keyCol] ?? ""), locCol >= 0 ? el("td", { class: "loc" }, row[locCol] ?? "") : null, el("td", {}, sel));
-  });
-  // ‼️ แถวที่เกินไม่โชว์ แต่แบ่งงานให้ครบแล้ว อยู่ในไฟล์ผลทุกแถว
-  if (more > 0) body.push(el("tr", { class: "more" }, el("td", { colspan: locCol >= 0 ? 4 : 3 }, `แสดง ${fmt(TBL_SHOW_MAX)} งานแรก อีก ${fmt(more)} งานแบ่งให้แล้วตามจำนวนด้านบน อยู่ในไฟล์ผลครบ`)));
-  tbl.replaceChildren(el("thead", {}, head), el("tbody", {}, body));
+    if (k === "n") return String(i + 2);
+    if (k === "code") return String(row[keyCol] ?? "");
+    if (k === "loc") return String(row[locCol] ?? "");
+    const a = row[S.p.ix.assign];
+    return a == null || String(a).trim() === "" ? "(ว่าง)" : String(a);
+  };
+  const qrow = el("tr", { class: "q" }, ...cols.map(([k, label]) => el("th", k === "loc" ? { class: "loc" } : {},
+    el("input", { type: "search", value: S.tblQ[k] || "", placeholder: "ค้นหา", "aria-label": `ค้นหา ${label}`, "data-q": k,
+      oninput: (e) => { S.tblQ[k] = e.target.value; drawBody(); } }))));
+  const tbody = el("tbody");
+  const drawBody = () => {
+    const qs = cols.map(([k]) => [k, (S.tblQ[k] || "").trim().toLowerCase()]).filter(([, q]) => q);
+    const hit = qs.length ? show.filter((i) => qs.every(([k, q]) => valOf(i, k).toLowerCase().includes(q))) : show;
+    const more = hit.length - TBL_SHOW_MAX;
+    const shown = more > 0 ? hit.slice(0, TBL_SHOW_MAX) : hit;
+    const body = shown.map((i) => {
+      const row = S.res.rows[i];
+      const sel = el("select", { "aria-label": `Assign แถว ${i + 2}`, onchange: (e) => { S.overrides[i] = e.target.value; tickIfPicked(e.target.value); redistribute(true); renderShare(); renderDownload(); } }, opts(row[S.p.ix.assign]));
+      return el("tr", {}, el("td", {}, String(i + 2)), el("td", { class: "code" }, row[keyCol] ?? ""), locCol >= 0 ? el("td", { class: "loc" }, row[locCol] ?? "") : null, el("td", {}, sel));
+    });
+    const span = cols.length;
+    if (!hit.length) body.push(el("tr", { class: "more" }, el("td", { colspan: span }, "ไม่พบงานที่ตรงกับคำค้น")));
+    // ‼️ แถวที่เกินไม่โชว์ แต่แบ่งงานให้ครบแล้ว อยู่ในไฟล์ผลทุกแถว
+    else if (more > 0) body.push(el("tr", { class: "more" }, el("td", { colspan: span }, qs.length
+      ? `พบ ${fmt(hit.length)} งาน แสดง ${fmt(TBL_SHOW_MAX)} งานแรก พิมพ์คำค้นเพิ่มเพื่อหาที่เหลือ`
+      : `แสดง ${fmt(TBL_SHOW_MAX)} งานแรก อีก ${fmt(more)} งานแบ่งให้แล้วตามจำนวนด้านบน อยู่ในไฟล์ผลครบ`)));
+    tbody.replaceChildren(...body);
+  };
+  drawBody();
+  tbl.replaceChildren(el("thead", {}, head, qrow), tbody);
 }
 
 function renderDownload() {

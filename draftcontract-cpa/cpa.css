@@ -159,6 +159,17 @@ details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2
 .add{max-width:560px}
 /* ตารางแบ่งงานพับได้ กางแล้วเลื่อนในกล่อง หัวตารางค้างด้านบน */
 #tblBox{margin-top:14px}
-#tblBox[open]>.tblwrap{margin-top:10px;max-height:min(70vh,640px);overflow:auto}
-.tblwrap thead th{position:sticky;top:0;z-index:1;background:var(--soft);box-shadow:0 1px 0 var(--line)}
+/* พี่ปอนด์ 05/12/2026: ไม่เอาแถบเลื่อนในกล่อง ตารางยาวลงไปตามหน้าแบบงานรายคน (กล่องพับได้อยู่แล้ว)
+   overflow clip ตัดมุมโค้งได้ แต่ไม่ทำให้เป็นกล่องเลื่อน หัวตารางจึงค้างติดขอบบนจอตอนเลื่อนหน้า */
+#tblBox[open]>.tblwrap{margin-top:10px;overflow:clip}
+.tblwrap thead th{position:sticky;top:0;z-index:1;background:var(--soft)}
+.tblwrap thead tr.q th{top:38px;padding:6px 12px 8px;box-shadow:0 1px 0 var(--line)}
+.tblwrap thead tr:first-child th{border-bottom:0}
+.tblwrap tr.q input{width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:13px;font-weight:400;color:var(--ink);
+  padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.tblwrap tr.q input:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue-line)}
+/* จอแคบ: คำว่า ค้นหา ไม่พอที่ ใช้แว่นขยายแทน ตารางไม่ล้นจอ */
+@media (max-width:640px){#tblBox[open]>.tblwrap{overflow-x:auto}.tblwrap tr.q th{padding:6px 4px}
+  .tblwrap tr.q input{padding:5px 4px 5px 22px;background:var(--card) 6px 50%/12px 12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a94a6' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E")}
+  .tblwrap tr.q input::placeholder{color:transparent}}
 .tbl tr.more td{color:var(--muted);font-size:13px;text-align:center;background:var(--soft)} /* แถวบอกว่ามีงานที่ไม่ได้โชว์ (05/12/2026) */

@@ -176,4 +176,12 @@ details.per>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2
 /* บันทึกทับไฟล์ (พี่ปอนด์ 05/12/2026) อยู่บนสุด ปุ่มดาวน์โหลดลดเป็นปุ่มรองเมื่อมีปุ่มนี้ */
 #save:not([hidden])~#dl{background:var(--card);color:var(--red);border:1.5px solid var(--red);box-shadow:none}
 #save:not([hidden])~#dl:hover{background:#fff5f6}
+#save:not([hidden])~#dl{margin-top:10px}   /* ช่องไฟเท่าปุ่มรูป (พี่ปอนด์ 05/12/2026) */
 .savenote{margin:8px 2px 10px;font-size:13px;color:var(--muted)}
+#undoSave{margin:0 0 10px}
+dialog.ask{border:0;border-radius:14px;padding:22px 24px;max-width:min(440px,calc(100vw - 32px));box-shadow:0 20px 50px rgba(15,23,42,.28);color:var(--ink)}
+dialog.ask::backdrop{background:rgba(15,23,42,.35)}
+dialog.ask h3{margin:0 0 8px;font-size:17px;line-height:1.5;word-break:break-word}
+dialog.ask .msg{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.6}
+dialog.ask .row{display:flex;justify-content:flex-end;gap:10px}
+dialog.ask .row button{padding:9px 18px;border-radius:10px;font-size:15px}

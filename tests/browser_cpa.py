@@ -481,7 +481,18 @@ with sync_playwright() as pw:
            (True, "บันทึกทับไฟล์ draftContract.xlsx", 4))
         ck("มีปุ่มบันทึกทับแล้ว ปุ่มดาวน์โหลดเป็นปุ่มรอง (พื้นขาว)", _pg.evaluate("getComputedStyle(document.querySelector('#dl')).backgroundColor") in ("rgb(255, 255, 255)",), True)
         ck("ก่อนกดไม่มีข้อความใต้ปุ่ม (พี่ปอนด์ 04/12/2026 ไม่เอาคำอธิบายใต้ปุ่มโหลด)", _pg.is_visible("#saveNote"), False)
-        _pg.click("#save")
+        # พี่ปอนด์ 05/12/2026: กดแล้วต้องถามยืนยันก่อน
+        # พี่ปอนด์ 05/12/2026: ปุ่มบันทึกทับกับปุ่มดาวน์โหลดต้องมีช่องไฟ
+        _gap = _pg.evaluate("document.querySelector('#dl').getBoundingClientRect().top - document.querySelector('#save').getBoundingClientRect().bottom")
+        ck("ปุ่มบันทึกทับกับปุ่มดาวน์โหลดมีช่องไฟ 10 px ขึ้นไป", _gap >= 10, True)
+        _pg.click("#save"); _pg.wait_for_timeout(300)
+        ck("กดบันทึกทับแล้วถามยืนยันพร้อมชื่อไฟล์ ปุ่มยกเลิกรับโฟกัสก่อน", (_pg.is_visible("#saveAsk"), _pg.inner_text("#saveAskName"), _pg.evaluate("document.activeElement.id")), (True, "draftContract.xlsx", "saveAskNo"))
+        _pg.click("#saveAskNo"); _pg.wait_for_timeout(500)
+        _sz0 = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); return (await (await root.getFileHandle(n)).getFile()).size; }""", "draftContract.xlsx")
+        ck("กดยกเลิก ไฟล์ไม่ถูกแก้ ไม่มีข้อความ", (_pg.is_visible("#saveAsk"), _sz0, _pg.is_visible("#saveNote")), (False, DRAFT.stat().st_size, False))
+        _pg.click("#save"); _pg.wait_for_timeout(300); _pg.keyboard.press("Escape"); _pg.wait_for_timeout(400)
+        ck("กด Esc ที่หน้าต่างยืนยัน = ยกเลิก", (_pg.is_visible("#saveAsk"), _pg.is_visible("#saveNote")), (False, False))
+        _pg.click("#save"); _pg.click("#saveAskYes")
         _pg.wait_for_function("() => /แล้ว|ไม่ได้|ไม่สำเร็จ/.test(document.querySelector('#saveNote').textContent)", timeout=30000)
         ck("กดแล้วบอกว่าบันทึกทับแล้ว", _pg.inner_text("#saveNote").startswith("บันทึกทับ draftContract.xlsx แล้ว"), True)
         _got = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); const f = await (await root.getFileHandle(n)).getFile();
@@ -491,12 +502,19 @@ with sync_playwright() as pw:
         _oh, _orows = rows_of(_ow["Draft"])
         ck("ไฟล์ที่ถูกเขียนทับคือไฟล์ผลวันนี้ ห้าชีต ทุกงานมีคนรับ", (_ow.sheetnames, len(_orows), all(r[_oh.index("Assign")] for r in _orows if r[0])),
            (["Draft", "SummaryDraft", "History", "SummaryHistory", "How to fill"], 12, True))
+        # พี่ปอนด์ 05/12/2026: ต้องย้อนกลับที่ทับได้
+        ck("บันทึกทับแล้วมีปุ่มย้อนกลับ", (_pg.is_visible("#undoSave"), " ".join(_pg.inner_text("#undoSave").split())), (True, "ย้อนกลับไฟล์ก่อนบันทึกทับ draftContract.xlsx"))
+        _pg.click("#undoSave")
+        _pg.wait_for_function("() => /ย้อนกลับ.*แล้ว|ย้อนกลับไม่/.test(document.querySelector('#saveNote').textContent)", timeout=30000)
+        _back = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); const f = await (await root.getFileHandle(n)).getFile();
+          const u = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }""", "draftContract.xlsx")
+        ck("ย้อนกลับแล้วไฟล์บนเครื่องกลับเป็นไฟล์เดิมทุกไบต์ ปุ่มย้อนกลับหายไป", (_b64.b64decode(_back) == DRAFT.read_bytes(), _pg.is_visible("#undoSave")), (True, False))
         # ไฟล์เปิดค้างใน Excel: ปิดตัวเขียนไม่ได้ ต้องบอกให้ปิดไฟล์ และไฟล์เดิมต้องไม่ถูกแก้
         _pg.evaluate("""async ([b, n]) => { const root = await navigator.storage.getDirectory(); const h = await root.getFileHandle(n, { create: true });
           const w = await h.createWritable(); await w.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await w.close(); window.__closeFail = 'NoModificationAllowedError'; }""", [_src, "draftContract.xlsx"])
         _pg.click("#dropDraft")
         _pg.wait_for_function("() => document.querySelector('#dropDraft').matches('.done,.bad')", timeout=15000)
-        _pg.click("#save")
+        _pg.click("#save"); _pg.click("#saveAskYes")
         _pg.wait_for_function("() => /ไม่ได้|ไม่สำเร็จ/.test(document.querySelector('#saveNote').textContent)", timeout=30000)
         ck("ไฟล์เปิดค้างใน Excel บอกให้ปิดไฟล์ และบอกว่าไฟล์เดิมยังไม่ถูกแก้", ("Excel" in _pg.inner_text("#saveNote"), "ไฟล์เดิมยังไม่ถูกแก้" in _pg.inner_text("#saveNote")), (True, True))
         _same = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); return (await (await root.getFileHandle(n)).getFile()).size; }""", "draftContract.xlsx")

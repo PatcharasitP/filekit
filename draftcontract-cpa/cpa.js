@@ -475,6 +475,9 @@ function renderDownload() {
   $("#save").hidden = !ok;
   if (!ok) $("#saveNote").hidden = true;   // ‼️ ไม่มีคำอธิบายใต้ปุ่มโหลด (พี่ปอนด์ 04/12/2026) บรรทัดนี้ขึ้นเฉพาะตอนบอกผลการบันทึก
   if (ok) $("#saveText").replaceChildren("บันทึกทับไฟล์ ", el("span", { class: "nw" }, h.name));
+  // ปุ่มย้อนกลับโผล่หลังบันทึกทับสำเร็จ เฉพาะไฟล์เดียวกับที่ทับ ; แนบไฟล์ใหม่แล้วยังย้อนไฟล์ที่ทับไปได้จนปิดหน้า
+  $("#undoSave").hidden = !S.backup;
+  if (S.backup) $("#undoText").replaceChildren("ย้อนกลับไฟล์ก่อนบันทึกทับ ", el("span", { class: "nw" }, S.backup.h.name));
   $("#dlText").replaceChildren("ดาวน์โหลดไฟล์ ", el("span", { class: "nw" }, name)); // ชื่อไฟล์ไม่ขาดกลางวันที่บนมือถือ
   $("#imgText").replaceChildren("ดาวน์โหลดรูป ", el("span", { class: "nw" }, name.replace(/\.xlsx$/, ".png"))); // แบบเดียวกับปุ่มไฟล์ (พี่ปอนด์ 04/12/2026)
 }
@@ -747,36 +750,68 @@ async function downloadImage() {
   btn.disabled = false;
 }
 
+/* ถามก่อนเขียนทับ (พี่ปอนด์ 05/12/2026 "เวลากดมันควรถามยืนยัน") คืน true เมื่อกดยืนยัน */
+function askSave(name) {
+  const d = $("#saveAsk");
+  $("#saveAskName").textContent = name;
+  return new Promise((res) => {
+    const done = (v) => { d.close(); res(v); };
+    $("#saveAskYes").onclick = () => done(true);
+    $("#saveAskNo").onclick = () => done(false);
+    d.oncancel = (e) => { e.preventDefault(); done(false); };   // กด Esc = ยกเลิก
+    d.showModal();
+    $("#saveAskNo").focus();                                   // ปุ่มที่ปลอดภัยรับโฟกัสก่อน กด Enter พลาดไม่ทับไฟล์
+  });
+}
+const hhmm = (t = new Date()) => `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")} น.`;
+/** ขอสิทธิ์เขียน (ต้องอยู่ในจังหวะที่คนกด) ; คืน false เมื่อไม่ได้สิทธิ์ */
+async function canWrite(h) {
+  if (!h.queryPermission) return true;
+  return (await h.queryPermission({ mode: "readwrite" })) === "granted" || (await h.requestPermission({ mode: "readwrite" })) === "granted";
+}
+/** เขียน blob ทับไฟล์ ; ‼️ เบราว์เซอร์เขียนลงไฟล์ชั่วคราวก่อนแล้วค่อยสลับตอน close ล้มกลางทางไฟล์เดิมไม่เสีย */
+async function writeOver(h, blob) {
+  const w = await h.createWritable();
+  try { await w.write(blob); await w.close(); }
+  catch (e) { try { await w.abort(); } catch { /* ปิดไม่ได้ ไฟล์ชั่วคราวถูกทิ้งเอง */ } throw e; }
+}
+const lockMsg = (h, e) => (e && /NoModificationAllowed|InvalidModification|InvalidState/.test(e.name || "")
+  ? `เขียนทับ ${h.name} ไม่ได้ ไฟล์อาจเปิดอยู่ใน Excel ปิดไฟล์แล้วกดใหม่ ไฟล์เดิมยังไม่ถูกแก้`   // Windows ล็อกไฟล์ที่ Excel เปิดค้าง
+  : `เขียนทับไม่สำเร็จ ${(e && e.message) || e} ไฟล์เดิมยังไม่ถูกแก้ ดาวน์โหลดแทนได้`);
+
 async function saveOver() {
   const h = S.handles["#dropDraft"];
   if (!h) return;
+  if (!(await askSave(h.name))) return;
   const btn = $("#save");
   btn.disabled = true;
   const note = $("#saveNote");
   const say = (t) => { note.textContent = t; note.hidden = false; };
-  let w = null;
   try {
-    // ขอสิทธิ์เขียนตอนกดปุ่ม (ต้องเป็นจังหวะที่คนกด) แล้วค่อยสร้างไฟล์
-    if (h.queryPermission && (await h.queryPermission({ mode: "readwrite" })) !== "granted"
-        && (await h.requestPermission({ mode: "readwrite" })) !== "granted") {
-      say("ยังไม่ได้อนุญาตให้แก้ไฟล์ ไฟล์เดิมยังไม่ถูกแก้ ดาวน์โหลดแทนได้"); return;
-    }
+    if (!(await canWrite(h))) { say("ยังไม่ได้อนุญาตให้แก้ไฟล์ ไฟล์เดิมยังไม่ถูกแก้ ดาวน์โหลดแทนได้"); return; }
+    // เก็บไฟล์บนเครื่องตอนนี้ไว้ก่อนทับ ใช้ย้อนกลับ (พี่ปอนด์ 05/12/2026 "ย้อนกลับที่ทับได้ด้วย") อ่านตอนกด ไม่ใช่ตอนแนบ ไฟล์ที่ถูกแก้ระหว่างนั้นก็ย้อนได้ตรง
+    const old = await (await h.getFile()).arrayBuffer();
     const blob = await buildFile(S.p, S.res, (k, n) => { $("#saveText").textContent = `กำลังเขียนไฟล์ ${Math.round((100 * k) / n)}%`; });
-    w = await h.createWritable();
-    await w.write(blob);
-    await w.close(); w = null;
-    const t = new Date();
-    say(`บันทึกทับ ${h.name} แล้ว ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")} น.`);
-  } catch (e) {
-    if (w) { try { await w.abort(); } catch { /* ปิดไม่ได้ก็ไม่เป็นไร ไฟล์ชั่วคราวถูกทิ้ง */ } }
-    // ‼️ ไฟล์เปิดค้างใน Excel เขียนทับไม่ได้ (Windows ล็อกไฟล์) ไฟล์เดิมยังอยู่ครบ เพราะเขียนลงไฟล์ชั่วคราวก่อนแล้วค่อยสลับ
-    const busy = e && /NoModificationAllowed|InvalidModification|InvalidState/.test(e.name || "");
-    say(busy ? `เขียนทับ ${h.name} ไม่ได้ ไฟล์อาจเปิดอยู่ใน Excel ปิดไฟล์แล้วกดใหม่ ไฟล์เดิมยังไม่ถูกแก้`
-                            : `เขียนทับไม่สำเร็จ ${e.message || e} ไฟล์เดิมยังไม่ถูกแก้ ดาวน์โหลดแทนได้`);
-  } finally {
-    renderDownload();
-    btn.disabled = false;
-  }
+    await writeOver(h, blob);
+    S.backup = { h, old };
+    say(`บันทึกทับ ${h.name} แล้ว ${hhmm()}`);
+  } catch (e) { say(lockMsg(h, e)); }
+  finally { renderDownload(); btn.disabled = false; }
+}
+
+async function undoSave() {
+  const b = S.backup;
+  if (!b) return;
+  const btn = $("#undoSave");
+  btn.disabled = true;
+  const note = $("#saveNote");
+  try {
+    if (!(await canWrite(b.h))) { note.textContent = "ยังไม่ได้อนุญาตให้แก้ไฟล์ ย้อนกลับไม่ได้"; return; }
+    await writeOver(b.h, new Blob([b.old]));
+    S.backup = null;
+    note.textContent = `ย้อนกลับ ${b.h.name} เป็นไฟล์ก่อนบันทึกทับแล้ว ${hhmm()}`;
+  } catch (e) { note.textContent = lockMsg(b.h, e).replace("เขียนทับ", "ย้อนกลับ"); }
+  finally { renderDownload(); btn.disabled = false; }
 }
 
 async function download() {
@@ -830,6 +865,7 @@ $("#tblBox").addEventListener("toggle", () => { if ($("#tblBox").open && !$("#tb
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 $("#dl").addEventListener("click", download);
 $("#save").addEventListener("click", saveOver);
+$("#undoSave").addEventListener("click", undoSave);
 $("#tpl").addEventListener("click", downloadTemplate);
 $("#img").addEventListener("click", downloadImage);
 document.documentElement.dataset.ready = "1";

@@ -71,6 +71,12 @@
     <p class="unused" id="unused" hidden></p>
     <button type="button" class="primary big" id="save" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg><span id="saveText">บันทึกทับไฟล์</span></button>
     <div class="savenote" id="saveNote" role="status" hidden></div>
+    <button type="button" class="ghost undo" id="undoSave" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span id="undoText">ย้อนกลับไฟล์ก่อนบันทึกทับ</span></button>
+    <dialog class="ask" id="saveAsk" aria-labelledby="saveAskT">
+      <h3 id="saveAskT">บันทึกทับ <span id="saveAskName"></span> ใช่ไหม</h3>
+      <div class="msg">ไฟล์เดิมจะถูกแทนด้วยไฟล์ผลวันนี้ กดย้อนกลับได้ภายหลัง</div>
+      <div class="row"><button type="button" id="saveAskNo">ยกเลิก</button><button type="button" class="primary" id="saveAskYes">บันทึกทับ</button></div>
+    </dialog>
     <button type="button" class="primary big" id="dl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="dlText">ดาวน์โหลด</span></button>
     <button type="button" class="ghost" id="img"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span id="imgText">ดาวน์โหลดรูป</span></button>
   </section>

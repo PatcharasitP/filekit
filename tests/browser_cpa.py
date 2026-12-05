@@ -531,6 +531,14 @@ with sync_playwright() as pw:
     except Exception as _e:   # รุ่นที่ไม่มีตัวเลือกไฟล์แบบใหม่จะค้างรอ ให้นับเป็นข้อไม่ผ่าน ไม่ใช่เทสล้ม
         ck("หมวดบันทึกทับทำได้จนจบ", type(_e).__name__ + ": " + str(_e).splitlines()[0][:120], "จบ")
     _ctx2.close()
+    # Add shortcut ที่ตัวไฟล์บน SharePoint ได้ไฟล์ .url ไม่ใช่ Excel (ฟ้ากดเอง 05/12/2026) ต้องบอกคนใช้ตรง ๆ ไม่ใช่บอกว่าขาดคอลัมน์
+    _url = TMP / "sc" / "draftContract.xlsx.url"; _url.parent.mkdir(exist_ok=True)
+    _url.write_bytes(b"[InternetShortcut]\r\nURL=https://example.sharepoint.com/sites/x/Shared%20Documents/draftContract.xlsx?web=1\r\n")
+    page.set_input_files("#dropDraft input", str(_url)); page.wait_for_timeout(1500)
+    _ut = page.inner_text("body")
+    ck("แนบไฟล์ทางลัด .url บอกว่าเป็นแค่ลิงก์ ให้ Add shortcut ที่โฟลเดอร์ ไม่บอกว่าขาดคอลัมน์",
+       ("เป็นแค่ลิงก์" in _ut, "Add shortcut ที่โฟลเดอร์" in _ut, "ไม่พบคอลัมน์" in _ut), (True, True, False))
+    page.set_input_files("#dropDraft input", str(DRAFT)); page.wait_for_function("() => document.querySelector('#dropDraft').matches('.done,.bad')", timeout=15000)
 
     print("\n━━ ⑥ง หน้ากว้างขึ้น และตารางแบ่งงานพับได้เมื่องานเยอะ (พี่ปอนด์ 05/12/2026) ━━")
     page.set_viewport_size({"width": 1280, "height": 900})

@@ -90,6 +90,9 @@ function tableFrom(list, csv) {
 }
 async function readSheets(file) {
   const buf = new Uint8Array(await file.arrayBuffer());
+  // ‼️ Add shortcut ที่ตัวไฟล์บน SharePoint ได้ไฟล์ .url (ข้อความ [InternetShortcut] ราว 140 ไบต์) ไม่ใช่ตัว Excel (ฟ้าลองกดเอง 05/12/2026)
+  if (new TextDecoder().decode(buf.subarray(0, 18)) === "[InternetShortcut]")
+    throw new Error(`${file.name} เป็นแค่ลิงก์ไปไฟล์บนเว็บ ไม่ใช่ไฟล์ Excel บน SharePoint ให้กด Add shortcut ที่โฟลเดอร์ แล้วแนบไฟล์จากโฟลเดอร์นั้นใน OneDrive`);
   assertSheetBytes(buf, file);
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   if (["csv", "txt", "tsv"].includes(ext)) {

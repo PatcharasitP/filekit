@@ -487,6 +487,7 @@ with sync_playwright() as pw:
         ck("ปุ่มบันทึกทับกับปุ่มดาวน์โหลดมีช่องไฟ 10 px ขึ้นไป", _gap >= 10, True)
         _pg.click("#save"); _pg.wait_for_timeout(300)
         ck("กดบันทึกทับแล้วถามยืนยันพร้อมชื่อไฟล์ ปุ่มยกเลิกรับโฟกัสก่อน", (_pg.is_visible("#saveAsk"), _pg.inner_text("#saveAskName"), _pg.evaluate("document.activeElement.id")), (True, "draftContract.xlsx", "saveAskNo"))
+        ck("ข้อความในหน้าต่างยืนยันตามที่พี่ปอนด์ขอ 05/12/2026", " ".join(_pg.inner_text("#saveAsk .msg").split()), "ไฟล์เดิมจะถูกแทนที่ สามารถกดย้อนกลับได้ภายหลัง")
         _pg.click("#saveAskNo"); _pg.wait_for_timeout(500)
         _sz0 = _pg.evaluate("""async (n) => { const root = await navigator.storage.getDirectory(); return (await (await root.getFileHandle(n)).getFile()).size; }""", "draftContract.xlsx")
         ck("กดยกเลิก ไฟล์ไม่ถูกแก้ ไม่มีข้อความ", (_pg.is_visible("#saveAsk"), _sz0, _pg.is_visible("#saveNote")), (False, DRAFT.stat().st_size, False))

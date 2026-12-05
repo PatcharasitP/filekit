@@ -14,6 +14,7 @@ const NAMES = ["ปีม", "กิ๊ก", "น้อง", "ฟ้า", "Somsak
 const STAT = K.STATUS_CPA;
 const day = (y, m, d) => new Date(y, m - 1, d);
 const fails = new Map();
+let dupSeen = 0, round2Seen = 0; // ประชากรไม่ว่าง: ต้องมีเคสที่ตัดแถวซ้ำ และเคสรอบ 2 จริง
 const bad = (rule, info) => { if (!fails.has(rule)) fails.set(rule, { n: 0, ex: info }); fails.get(rule).n++; };
 
 const keyOf = (i) => `ZZX${String(i).padStart(4, "0")}-2026-C001-0001`;
@@ -83,13 +84,37 @@ function one(it) {
   const assigned = a.rows.filter((r) => !blank(r[p.ix.assign]));
   if (rep.people.reduce((x, o) => x + o.total, 0) !== assigned.length) bad("งานรายคนรวมเท่าแถวที่มีคนรับ", ctx);
   for (const n of people) if (!rep.people.some((o) => o.name === n)) bad("คนในรายชื่อขึ้นในงานรายคนแม้ 0 งาน", { ...ctx, n });
-  // ⑥ History: แถวเดิมครบ + แถว Draft ที่หลุดจาก taskList , รอบนับต่อรหัส
+  /* ⑥ History: แถวเดิม + แถว Draft ที่หลุดจาก taskList
+     พี่ปอนด์เคาะ 05/12/2026: รหัสเดียวกันที่ทุกช่องเหมือนกัน (หลังตัด Remark CPA) เหลือแถวแรก ,
+     Moved Out Round = ลำดับของวันย้ายออกที่ต่างกันของรหัสนั้น (วันเดียวกัน = รอบเดียวกัน)
+     ตัวเทียบคิดจากข้อมูลขาเข้าเอง ไม่อ่านลายเซ็นจากโค้ดจริง */
   const taskKeys = new Set(taskRows.map((r) => r[0]).filter((k) => !blank(k)).map((k) => String(k).trim().toUpperCase()));
-  const leaving = draftRows.filter((r) => !blank(r[0]) && !taskKeys.has(String(r[0]).trim().toUpperCase())).length;
-  if (p.historyRows.length !== ctx.nHist + leaving) bad("History = เดิม + แถว Draft ที่ออก", { ...ctx, got: p.historyRows.length, want: ctx.nHist + leaving });
+  const DHx = DH.filter((h) => h !== "Remark CPA");
+  const cellKey = (v) => (v instanceof Date ? "D" + v.getTime() : blank(v) ? "" : JSON.stringify(v));
+  const dayOf = (v) => (v instanceof Date ? `${v.getFullYear()}/${v.getMonth()}/${v.getDate()}` : blank(v) ? "" : String(v).trim());
+  const items = [];
+  if (history) for (const r of history.rows) {
+    const mo = r[history.header.indexOf("Moved Out Date")];
+    items.push({ k: String(r[0]).trim().toUpperCase(), sig: [...DHx.map((h) => cellKey(r[history.header.indexOf(h)])), cellKey(mo)].join("|"), day: dayOf(mo) });
+  }
+  for (const r of draftRows) {
+    if (blank(r[0]) || taskKeys.has(String(r[0]).trim().toUpperCase())) continue;
+    items.push({ k: String(r[0]).trim().toUpperCase(), sig: [...DHx.map((h) => cellKey(r[DH.indexOf(h)])), cellKey(today)].join("|"), day: dayOf(today) });
+  }
+  const seenSig = new Set(), days = new Map(), want = [];
+  for (const x of items) {
+    if (seenSig.has(x.k + "#" + x.sig)) continue;
+    seenSig.add(x.k + "#" + x.sig);
+    const ds = days.get(x.k) || []; if (!ds.includes(x.day)) ds.push(x.day); days.set(x.k, ds);
+    want.push(x.k + ":" + (ds.indexOf(x.day) + 1));
+  }
   const hk = K.findCol(p.historyHeader, "Contract Code"), hr = K.findCol(p.historyHeader, "Moved Out Round");
-  const seen = new Map();
-  for (const r of p.historyRows) { const k = String(r[hk]).trim().toUpperCase(); const n = (seen.get(k) || 0) + 1; seen.set(k, n); if (r[hr] !== n) bad("Moved Out Round นับต่อรหัสตามลำดับ", ctx); }
+  const gotH = p.historyRows.map((r) => String(r[hk]).trim().toUpperCase() + ":" + r[hr]);
+  if (p.historyRows.length !== want.length) bad("History = เดิม + แถว Draft ที่ออก ตัดแถวซ้ำทุกช่อง", { ...ctx, got: p.historyRows.length, want: want.length });
+  else if (gotH.join(",") !== want.join(",")) bad("Moved Out Round นับตามวันย้ายออกของรหัส", { ...ctx, got: gotH.slice(0, 6), want: want.slice(0, 6) });
+  if (st.dupHistory !== items.length - want.length) bad("นับแถวซ้ำที่ตัดออกตรง", { ...ctx, got: st.dupHistory, want: items.length - want.length });
+  if (st.dupHistory > 0) dupSeen++;
+  if (want.some((w) => !w.endsWith(":1"))) round2Seen++;
   // ⑦ ชีต Summary รวมเท่ายังไม่ทำ (ทุกแถว ไม่ว่ามีคนรับหรือไม่)
   try {
     const sm = K.summary(p, a.rows);
@@ -126,8 +151,10 @@ const PH = ["Contract Code", "Status CPA", "Submit Date CPA"];
 const pairCase = (st, sd) => K.checkFile("draft", [...PH, "Assign", "Date Assign"], [[keyOf(1), st, sd, null, null]]).errors.some((e) => /ทั้งคู่/.test(e.msg));
 if (pairCase("Done", null) !== true || pairCase(null, day(2026, 12, 1)) !== true || pairCase("Done", day(2026, 12, 1)) !== false || pairCase(null, null) !== false) bad("ตัวตรวจคู่ 4 แบบ", {});
 
+if (!dupSeen || !round2Seen) bad("ประชากรเคสแถวซ้ำและรอบ 2 ไม่ว่าง", { dupSeen, round2Seen });
 const total = [...fails.values()].reduce((x, f) => x + f.n, 0);
 console.log(`เทสสุ่ม CPA ${N} เคส seed ${SEED} , วันที่ ${dateChecked} วัน${MUT ? " , mutant " + MUT : ""}`);
+console.log(`  เคสที่ตัดแถวซ้ำ ${dupSeen} , เคสที่มีรอบ 2 ${round2Seen}`);
 for (const [rule, f] of fails) console.log(`  ❌ ${rule} ตก ${f.n} ครั้ง ตัวอย่าง ${JSON.stringify(f.ex).slice(0, 300)}`);
 console.log(`${total ? "❌" : "✅"} ผ่าน ${fails.size ? "ไม่ครบ" : "ครบ"} ตก ${total}`);
 process.exit(total ? 1 : 0);

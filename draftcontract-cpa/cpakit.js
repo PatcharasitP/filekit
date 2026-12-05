@@ -141,8 +141,41 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
       historyRows.push(out);
     }
   }
-  const outCount = new Map();
-  for (const r of historyRows) { const k = normKey(r[hKey]); const n = (outCount.get(k) || 0) + 1; outCount.set(k, n); r[roundCol] = n; }
+  /* ‼️ 05/12/2026 พี่ปอนด์เคาะ หลังเจอไฟล์ตั้งต้นของทีมมีรหัสซ้ำ 93 รหัส (51 ซ้ำทุกช่อง) ไม่อยู่ใน taskList
+     ย้ายไป History ทั้งคู่วันเดียวกัน แล้วขึ้นรอบ 1 กับ 2 เหมือนออกไปสองรอบ
+     ① แถวรหัสเดียวกันที่ทุกช่องเหมือนกัน (ไม่นับ Moved Out Round) เหลือแถวแรกแถวเดียว
+     ② Moved Out Round นับตามวันที่ย้ายออก วันเดียวกัน = รอบเดียวกัน ; กลับเข้ามาแล้วออกอีกวัน = แถวใหม่รอบถัดไป
+     เทียบทุกช่องเฉพาะรหัสที่มีมากกว่าหนึ่งแถว History ล้านแถวที่ไม่ซ้ำไม่ต้องสร้างลายเซ็นทุกแถว */
+  const nKey = new Map();
+  for (const r of historyRows) { const k = normKey(r[hKey]); nKey.set(k, (nKey.get(k) || 0) + 1); }
+  const cellSig = (v) => (v instanceof Date ? "d" + v.getTime() : isBlank(v) ? "" : typeof v + ":" + String(v));
+  const rowSig = (r) => historyHeader.map((_, c) => (c === roundCol ? "" : cellSig(r[c]))).join("\u0001");
+  const sigs = new Map();
+  let w = 0, dupHistory = 0;
+  for (const r of historyRows) {
+    const k = normKey(r[hKey]);
+    if (nKey.get(k) > 1) {
+      const s = rowSig(r);
+      let set = sigs.get(k);
+      if (!set) sigs.set(k, (set = new Set()));
+      if (set.has(s)) { dupHistory++; continue; }
+      set.add(s);
+    }
+    historyRows[w++] = r;
+  }
+  historyRows.length = w;
+  const p2 = (n) => String(n).padStart(2, "0");
+  const dayKey = (v) => (v instanceof Date ? `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}` : isBlank(v) ? "" : String(v).trim());
+  const rounds = new Map(); // รหัส -> วันที่ย้ายออก (สตริงเดียวเมื่อออกรอบเดียว ประหยัดหน่วยความจำ) หรือรายการวันตามลำดับที่เจอ
+  for (const r of historyRows) {
+    const k = normKey(r[hKey]), d = dayKey(r[movedCol]);
+    const s = rounds.get(k);
+    let n = 1;
+    if (s === undefined) rounds.set(k, d);
+    else if (typeof s === "string") { if (s !== d) { rounds.set(k, [s, d]); n = 2; } }
+    else { let i = s.indexOf(d); if (i < 0) { s.push(d); i = s.length - 1; } n = i + 1; }
+    r[roundCol] = n;
+  }
 
   const names = [...nameCount].map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th"));
@@ -150,7 +183,7 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
   return {
     draftHeader, draftRows, status, toAssign, historyHeader, historyRows, names, today, ix,
     stats: { task: task.rows.length, found: count("found"), noassign: count("noassign"), new: count("new"),
-      moved, keptHistory, returned, dupKeys, blankTaskKeys, skippedBlankDraft },
+      moved, keptHistory, returned, dupKeys, blankTaskKeys, skippedBlankDraft, dupHistory },
   };
 }
 
@@ -341,6 +374,14 @@ export function checkFile(kind, header, rows, rowNos = null) {
 
 /** ชีต How to fill ของ template และไฟล์ Error แบบ PV Desk: Column , Required (Yes = ต้องกรอก) , Type , Example
  *  ส่ง header มา = ไล่ทุกคอลัมน์ตามหัวนั้น (template) คอลัมน์ที่ไม่มีกติกาเป็น No และเดาชนิดจากชื่อ */
+/* คำอธิบายสองคอลัมน์ท้ายชีต History ต่อท้ายชีต How to fill ของไฟล์ผลและ Template
+   พี่ปอนด์ 05/12/2026 สับสนว่าเลข 1 กับ 2 คืออะไร ; ภาษาอังกฤษตามแบบชีต PV Desk */
+export const HISTORY_HELP = [
+  [COL.moved, "No", "Date (dd/mm/yyyy). History sheet only, the web fills it: the day this row left Draft", "04/12/2026"],
+  [COL.round, "No", "Number. History sheet only, the web fills it: 1 = first time this code left Draft. " +
+    "2 = it came back in taskList and left again on a later day. Rows that left on the same day share the same round. " +
+    "Rows identical in every column are kept once", 1],
+];
 export function rulesSheet(kind, header = null) {
   const rules = RULES[kind] || [];
   const row = (r) => [r.col, r.need ? "Yes" : "No", r.type, r.ex ?? null];

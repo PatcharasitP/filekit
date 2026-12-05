@@ -59,7 +59,7 @@ run("plan แรก", () => {
   ck("คีย์ใน taskList คงค่าเดิมตามไฟล์ ไม่ถูกแปลง", p.draftRows[2][0], code("A", 3).toLowerCase() + "  ");
   ck("แถวใหม่ Assign ว่างก่อนแบ่ง", p.draftRows[11].slice(3), [null, null, null, null]);
   ck("ค่าเริ่มต้นแบ่งเฉพาะแถวใหม่ (งานเดิมที่ Assign ว่างคงว่างตามประวัติ พี่เคาะ 03/12/2026)", p.toAssign, [8, 9, 10, 11]);
-  ck("สถิติ", p.stats, { task: 12, found: 6, noassign: 2, new: 4, moved: 3, keptHistory: 0, returned: 0, dupKeys: 1, blankTaskKeys: 0, skippedBlankDraft: 1 });
+  ck("สถิติ", p.stats, { task: 12, found: 6, noassign: 2, new: 4, moved: 3, keptHistory: 0, returned: 0, dupKeys: 1, blankTaskKeys: 0, skippedBlankDraft: 1, dupHistory: 0 });
   ck("หัวชีต History = หัว Draft เดิมที่ตัด Remark CPA + Moved Out Date + Moved Out Round", p.historyHeader, [...DRAFT_HEAD.filter((h) => h !== "Remark CPA"), "Moved Out Date", "Moved Out Round"]);
   ck("ออกจาก Draft ครั้งแรก รอบ = 1", p.historyRows.map((r) => r[8]), [1, 1, 1]);
   ck("History = D001..D003 พร้อมค่าเดิมและวันที่วันนี้", p.historyRows.map((r) => [r[0], r[5], r[6], r[7]]),
@@ -293,6 +293,32 @@ run("summaryDone สรุปงานทำแล้วจาก History รา
   ]);
   ck("ชื่อชีตสรุปสองชีต", K.SUMMARY_SHEETS, { pending: "Summary Draft", done: "Summary History" });
   ck("History ไม่มีคอลัมน์ Submit Date CPA = ฟ้องชื่อคอลัมน์", (() => { try { sd({ historyHeader: ["Contract Code", "Assign", "Status CPA"], historyRows: [] }); return ""; } catch (e) { return /Submit Date CPA/.test(e.message) ? "ok" : e.message; } })(), "ok");
+});
+run("History แถวซ้ำทุกช่องเหลือแถวเดียว และรอบย้ายออกนับตามวัน (พี่ปอนด์เคาะ 05/12/2026)", () => {
+  // ไฟล์ตั้งต้นของทีมมีรหัสซ้ำที่ไม่อยู่ใน taskList ย้ายไป History ทั้งคู่วันเดียวกันแล้วขึ้นรอบ 1 กับ 2
+  const t = { header: TASK_HEAD, rows: [[code("T", 1), "ZZXT001", d(2026, 3, 1)]] };
+  const x1 = dr(code("X", 1), "กิ๊ก", "done 01/12/26", d(2026, 11, 28));
+  const x2a = dr(code("X", 2), "ปีม", null, d(2026, 11, 28));
+  const x2b = dr(code("X", 2), "ปีม", null, d(2026, 11, 28)); x2b[2] = d(2026, 4, 9);   // รหัสเดียวกัน รายละเอียดต่าง
+  const dft = { name: "Draft", header: DRAFT_HEAD, rows: [
+    dr(code("T", 1), "น้อง", null, d(2026, 12, 1)), x1, [...x1], x2a, x2b,
+    dr(code("R", 1), "น้อง", null, d(2026, 12, 1)),       // เคยออกไปแล้ว กลับมา แล้ววันนี้ออกอีก
+  ] };
+  const h9 = [...dr(code("H", 9), "ปีม", "done 10/11/26", d(2026, 11, 1)), d(2026, 11, 20)];
+  const his = { name: "History", header: [...DRAFT_HEAD, "Moved Out Date"], rows: [
+    [...dr(code("R", 1), "น้อง", "Back to draft", d(2026, 11, 1)), d(2026, 11, 20)],
+    h9, [...h9],                                         // History เดิมซ้ำทุกช่อง
+  ] };
+  const p = K.plan({ task: t, draft: dft, history: his, today: TODAY, assignBlank: true });
+  const H = p.historyHeader, k = H.indexOf("Contract Code"), rd = H.indexOf("Moved Out Round");
+  const got = p.historyRows.map((r) => [r[k].slice(3, 7), r[rd]]);
+  ck("ซ้ำทุกช่องเหลือแถวเดียว (X001 กับ H009) รหัสเดียวกันที่รายละเอียดต่างเก็บทั้งคู่ (X002)",
+     got.map((g) => g[0]).sort(), ["H009", "R001", "R001", "X001", "X002", "X002"]);
+  ck("ย้ายออกวันเดียวกัน = รอบเดียวกัน X002 ทั้งคู่รอบ 1", got.filter((g) => g[0] === "X002").map((g) => g[1]), [1, 1]);
+  ck("กลับเข้ามาแล้วออกอีกวัน = แถวใหม่รอบ 2 (R001 ออก 20/11 รอบ 1 , วันนี้รอบ 2)", got.filter((g) => g[0] === "R001").map((g) => g[1]), [1, 2]);
+  ck("นับแถวที่ตัดออกไว้บอกผู้ใช้", p.stats.dupHistory, 2);
+  const p0 = K.plan({ task, draft, history, today: TODAY, assignBlank: true });
+  ck("ไฟล์ไม่มีแถวซ้ำ ไม่ตัดอะไร", p0.stats.dupHistory, 0);
 });
 console.log("\n━━ ⑧ ตรวจไฟล์ก่อนชน ผิด = ตีกลับพร้อมไฟล์บอกจุดผิดแบบ PV Desk (พี่ปอนด์ 04/12/2026) ━━");
 run("checkFile", () => {

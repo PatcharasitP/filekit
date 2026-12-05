@@ -1,6 +1,6 @@
 // หน้า CPA Draft Contract : อ่านไฟล์ แสดงผลการชน ให้เลือกคน แบ่งงาน แล้วเขียนไฟล์ผล
 // สมองอยู่ที่ cpakit.js (เทส tests/cpakit.test.mjs) ไฟล์นี้มีแค่หน้าจอกับการอ่านเขียนไฟล์
-import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder, isoDate, ceDate, PENDING_HEAD, unusedColumns, summaryDone, DONE_HEAD, SUMMARY_SHEETS, TEMPLATE_HEAD } from "./cpakit.js";
+import { plan, assign, override, pickSources, outName, findCol, COL, summary, checkFile, rulesSheet, CARRY, STATUS_CPA, dayReport, RULES, TASK_COLUMNS, templateOrder, reorder, isoDate, ceDate, PENDING_HEAD, unusedColumns, summaryDone, DONE_HEAD, SUMMARY_SHEETS, TEMPLATE_HEAD, HISTORY_HELP } from "./cpakit.js";
 import { readXlsx, xlsxBytes, fixExcelDateSkew } from "../src/xlsxutil.js";
 import { pivotXml, addTable, addPivot, tableOk, dateFormatId } from "./pivot.js";
 import { readWorkbook, parseCsv, csvSep } from "../src/xlsxread.js";
@@ -288,6 +288,8 @@ function renderSummary() {
   const n = [];
   if (st.blankTaskKeys) n.push(el("p", { class: "note warn" }, `taskList มี ${fmt(st.blankTaskKeys)} แถวที่ Contract Code ว่าง นับเป็นงานใหม่`));
   if (findCol(S.src.draft.header, COL.assign) < 0) n.push(el("p", { class: "note warn" }, "ไฟล์ draftContract ไม่มีคอลัมน์ Assign ทุกงานจะนับว่ายังไม่มีคนรับ ตรวจว่าใส่ไฟล์ถูกช่อง"));
+  // แถวที่ตัดออกต้องบอก ไม่หายเงียบ (พี่ปอนด์เคาะ 05/12/2026 แถวซ้ำทุกช่องเหลือแถวเดียว)
+  if (st.dupHistory) n.push(el("p", { class: "note" }, `History มีแถวซ้ำกันทุกช่อง ${fmt(st.dupHistory)} แถว เก็บไว้แถวเดียว`));
   // คอลัมน์ที่ไม่ได้ใช้ อยู่ตรงขั้นโหลดไฟล์ ข้อความสั้น เหลืองเรียบ (พี่ปอนด์ 05/12/2026)
   const un = unusedColumns(S.p, S.src.draft.header);
   $("#unused").hidden = !un.length;
@@ -513,7 +515,7 @@ async function downloadTemplate() {
   XLSX.utils.book_append_sheet(wb, summarySheet(null, false), SUMMARY_SHEETS.pending); // Template มีชีตเหมือนไฟล์ผล (พี่ปอนด์ 04/12/2026)
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([hHead]), "History");
   XLSX.utils.book_append_sheet(wb, summarySheet(null, true), SUMMARY_SHEETS.done); // สรุปงานทำแล้วจาก History (พี่ปอนด์ 05/12/2026)
-  const rs = XLSX.utils.aoa_to_sheet(rulesSheet("draft", head));
+  const rs = XLSX.utils.aoa_to_sheet([...rulesSheet("draft", head), ...HISTORY_HELP]);
   rs["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 30 }, { wch: 26 }];
   XLSX.utils.book_append_sheet(wb, rs, "How to fill");
   let u8 = await styleHeaders(new Uint8Array(xlsxBytes(wb, { bookType: "xlsx", type: "array", compression: true })), {},
@@ -598,7 +600,7 @@ export async function buildFile(p, res, onProgress) {
   if (sd) { const s4 = sumSheet(SUMMARY_SHEETS.done, sd, true); s4.pivot = pivotFor(hi, true, 1 + sd.rows.length); if (!s4.pivot) delete s4.pivot; sheets.push(s4); }
   // ชีต How to fill แบบเดียวกับ Template (พี่ปอนด์ 04/12/2026) อยู่ท้ายสุด ตัวอ่านข้ามเพราะไม่มีคอลัมน์ Contract Code ในหัว
   const rs = rulesSheet("draft", dr.header);
-  sheets.push({ name: "How to fill", header: rs[0], rows: rs.slice(1), cols: [26, 10, 30, 26] });
+  sheets.push({ name: "How to fill", header: rs[0], rows: [...rs.slice(1), ...HISTORY_HELP], cols: [26, 10, 30, 26] });
   return writeWorkbook(sheets, { onProgress });
 }
 

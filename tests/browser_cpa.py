@@ -213,7 +213,11 @@ with sync_playwright() as pw:
     ck("ชีต มี How to fill ท้ายสุดแบบ Template (พี่ปอนด์ 04/12/2026)", wb.sheetnames, ["Draft", "Summary Draft", "History", "Summary History", "How to fill"])
     if "How to fill" in wb.sheetnames:
         _hf = [(r[0].value, r[1].value) for r in wb["How to fill"].iter_rows(min_row=2)]
-        ck("How to fill ของไฟล์ผลมีทุกคอลัมน์ของชีต Draft บังคับแค่ Contract Code", ([c for c, _ in _hf] == [c.value for c in wb["Draft"][1]], [c for c, y in _hf if y == "Yes"]), (True, ["Contract Code"]))
+        ck("How to fill ของไฟล์ผลมีทุกคอลัมน์ของชีต Draft บังคับแค่ Contract Code", ([c for c, _ in _hf][:-2] == [c.value for c in wb["Draft"][1]], [c for c, y in _hf if y == "Yes"]), (True, ["Contract Code"]))
+        # พี่ปอนด์ 05/12/2026 สับสนว่า Moved Out Round 1 กับ 2 คืออะไร ท้ายชีตอธิบายสองคอลัมน์ของ History
+        _hx = {r[0].value: str(r[2].value or "") for r in wb["How to fill"].iter_rows(min_row=2)}
+        ck("How to fill อธิบาย Moved Out Round ว่าวันเดียวกันรอบเดียวกัน และกลับมาแล้วออกอีกวันเป็นรอบ 2",
+           ("same day share the same round" in _hx.get("Moved Out Round", ""), "left again on a later day" in _hx.get("Moved Out Round", ""), "Moved Out Date" in _hx), (True, True, True))
     sm = [[c.value for c in r] for r in wb["Summary Draft"].iter_rows(min_row=3)]  # PivotTable วางที่ A3 ตัวกรองอยู่แถว 1
     D2 = datetime.datetime(2026, 12, 2)
     # Remark ว่าง: ปีม A001 A003 A006 , กิ๊ก A004 , น้อง A005 + N003 (แก้ชื่อเอง) , B001 B002 L001 N001 N002 ตามที่ตารางบนจอแบ่ง ; Submit Date to Draft ทุกแถว 02/12/2026
@@ -416,6 +420,7 @@ with sync_playwright() as pw:
     _hs.append(_hh)
     _hr = [None] * len(_hh); _hr[0] = code("H", 1); _hr[_hh.index("Assign")] = "คนในประวัติ"
     _hs.append(_hr)
+    _hs.append(list(_hr))   # History ซ้ำทุกช่อง (ไฟล์จริงของทีมมี 51 แถว พี่ปอนด์เคาะ 05/12/2026 เหลือแถวเดียว)
     DRAFTH = TMP / "histname" / "draftContract.xlsx"; DRAFTH.parent.mkdir(exist_ok=True)
     _hw.save(DRAFTH)
     page.reload()
@@ -427,7 +432,13 @@ with sync_playwright() as pw:
     ck("ชื่อที่อยู่แค่ใน History ไม่ขึ้นในขั้นแบ่งงาน", "คนในประวัติ" in _pv, False)
     ck("ชื่อที่มีงานใน Draft ยังขึ้นครบ", sorted(x for x in _pv if x in ("กิ๊ก", "ปีม", "น้อง")), sorted(["กิ๊ก", "ปีม", "น้อง"]))
     ck("ชื่อที่อยู่แค่ใน History ไม่ขึ้นในงานรายคน", "คนในประวัติ" in page.text_content("#chips"), False)
-    ck("History ของเทสมีชื่อนั้นจริง (ประชากรไม่ว่าง)", page.inner_text("#chips").count("แถวใน History") == 1 and _hs.max_row == 2, True)
+    ck("History ของเทสมีชื่อนั้นจริง (ประชากรไม่ว่าง)", page.inner_text("#chips").count("แถวใน History") == 1 and _hs.max_row == 3, True)
+    ck("History ซ้ำทุกช่อง บอกว่าเก็บไว้แถวเดียว ไม่ตัดเงียบ", page.locator("#notes .note", has_text="History มีแถวซ้ำกันทุกช่อง").all_inner_texts(),
+       ["History มีแถวซ้ำกันทุกช่อง 1 แถว เก็บไว้แถวเดียว"])
+    _fn, _fo = download(page)
+    _hw2 = openpyxl.load_workbook(_fo)
+    _hh2, _hr2 = rows_of(_hw2["History"])
+    ck("ไฟล์ผล History รหัสที่ซ้ำทุกช่องเหลือแถวเดียว รอบ 1", [(r[_hh2.index("Moved Out Round")]) for r in _hr2 if r[0] == code("H", 1)], [1])
     page.fill("#newName", "คนในประวัติ"); page.click("#addName"); page.wait_for_timeout(300)
     _pv2 = page.locator("#people input").evaluate_all("els => els.map(e => e.value)")
     ck("เพิ่มชื่อนั้นจากเว็บ ขึ้นในขั้นแบ่งงานพร้อมปุ่มเอาออก", ("คนในประวัติ" in _pv2, page.locator("#people label:has-text('คนในประวัติ') button.x").count()), (True, 1))
@@ -549,7 +560,7 @@ with sync_playwright() as pw:
         return (c.fill.fgColor.rgb if c.fill and c.fill.fill_type else None, c.font.color.rgb if c.font and c.font.color else None)
     ck("template หัวแบบ PV Desk บังคับกรอกแดง ไม่บังคับเทา (พี่ปอนด์ 04/12/2026)", [tone(c) for c in tw["Draft"][1]], [RED] + [GREY] * (len(TPL_HEAD) - 1))
     ck("หัวชีต History ของ template = หัว Draft ต่อท้าย Moved Out", [c.value for c in tw["History"][1]], TPL_HEAD + ["Moved Out Date", "Moved Out Round"])
-    ck("ชีต How to fill มีทุกคอลัมน์ของ template", [r[0].value for r in tw["How to fill"].iter_rows(min_row=2)], TPL_HEAD)
+    ck("ชีต How to fill มีทุกคอลัมน์ของ template แล้วต่อด้วยคำอธิบายสองคอลัมน์ของ History", [r[0].value for r in tw["How to fill"].iter_rows(min_row=2)], TPL_HEAD + ["Moved Out Date", "Moved Out Round"])
     ck("ชีต How to fill บอกว่าบังคับกรอกแค่ Contract Code", [r[0].value for r in tw["How to fill"].iter_rows(min_row=2) if r[1].value == "Yes"], ["Contract Code"])
     _, outv = download(page)
     dw = openpyxl.load_workbook(outv)["Draft"]

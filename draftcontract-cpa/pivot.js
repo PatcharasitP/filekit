@@ -97,6 +97,7 @@ function plainValue(v) {
 /**
  * สร้าง XML ของ pivot cache, records และ PivotTable
  * spec = { header, rows, source: { table }, rowCols: [คอลัมน์แกนแถวตามลำดับ], dateCols: Set ของคอลัมน์ที่เป็นวันที่ ,
+ *          colCol , colSeed , width: แกนคอลัมน์ (หน้า Review Completed 29/12/2026) ไม่ส่ง = ไม่มีแกนคอลัมน์ ได้ XML เดิมทุกตัวอักษร ; colSeed = รายการที่ขึ้นก่อนตามลำดับ , width = จำนวนคอลัมน์ที่เขียนค่าไว้
  *          page: { col, keep: (key) => boolean } ตัวกรองบนสุด (ติ๊กเฉพาะรายการที่ keep), dataCol, dataName, rowCaption, name, cacheId, at: "A3" }
  */
 export function pivotXml(spec) {
@@ -104,7 +105,8 @@ export function pivotXml(spec) {
   // spec.map = ตำแหน่งคอลัมน์ในแถวต้นทางของแต่ละคอลัมน์ใน header (ไม่ต้องสร้างสำเนาแถวทั้งตารางเพื่อเรียงคอลัมน์ 05/12/2026)
   const get = spec.map ? (r, c) => r[spec.map[c]] : (r, c) => r[c];
   const used = new Map();
-  for (const c of [...rowCols, ...(page ? [page.col] : [])]) used.set(c, axisItems(rows, c, dateCols.has(c), get));
+  const colCol = spec.colCol ?? null;
+  for (const c of [...rowCols, ...(page ? [page.col] : []), ...(colCol == null ? [] : [colCol])]) used.set(c, axisItems(rows, c, dateCols.has(c), get));
   // ตัวกรองที่ติ๊กช่องว่าง ต้องมีรายการช่องว่างเสมอแม้ไม่มีแถวว่าง (วันที่ทำครบทุกงาน) ไม่งั้นทุกรายการถูกซ่อน
   // Excel ห้ามซ่อนหมดจึงโชว์ทุกแถวแทน ยอดงานค้างกลายเป็นยอดทั้งหมด (เจอจาก Excel จริง 04/12/2026)
   // ตัวกรองแบบเอาเฉพาะที่มีค่า (สรุป History 05/12/2026) ก็ใส่รายการช่องว่างไว้ซ่อนล่วงหน้า แถวว่างที่ทีมเพิ่มทีหลังจะไม่หลุดเข้ายอด
@@ -112,6 +114,13 @@ export function pivotXml(spec) {
   // Excel ห้ามซ่อนทุกรายการจึงนับแถวว่างด้วย (เจอจาก Excel จริง 05/12/2026) ; ช่องว่างต้องอยู่ท้ายสุดเสมอ จึงเลื่อนเลขช่องว่างตาม
   if (page && page.seed) { const it = used.get(page.col); for (const k of page.seed) { const f = fold(k, false); if (!it.at.has(f)) { it.keys.push(k); it.at.set(f, it.keys.length - 1); } } if (it.blank) it.at.set(null, it.keys.length); }
   if (page) { const it = used.get(page.col); if (!it.blank) { it.blank = true; it.at.set(null, it.keys.length); } }
+  if (colCol != null && spec.colSeed) { // รายการของแกนคอลัมน์เรียงตาม colSeed ก่อน ที่เหลือตามที่เจอ ช่องว่างท้ายสุด
+    const it = used.get(colCol), first = new Set(spec.colSeed.map((k) => fold(k, false)));
+    it.keys = [...spec.colSeed, ...it.keys.filter((k) => !first.has(fold(k, false)))];
+    it.at.clear();
+    it.keys.forEach((k, i) => it.at.set(fold(k, false), i));
+    if (it.blank) it.at.set(null, it.keys.length);
+  }
   // records = false (ค่าตั้งต้น): ไม่เก็บสำเนาข้อมูลใน cache ให้ Excel อ่านจาก Table ใหม่ตอนเปิด (refreshOnLoad) คอลัมน์ที่ไม่ใช่แกนจึงไม่ต้องเดาชนิดแทน Excel
   // (ไฟล์จริงมีเลข 0 ในคอลัมน์วันที่ที่ Excel ถือเป็นวันที่ และข้อความยาวเกิน 255 ตัวที่ต้องบอก longText เดาพลาดแล้ว Excel เปิดไม่ได้ 04/12/2026)
   const keep = !!spec.records;
@@ -127,7 +136,7 @@ export function pivotXml(spec) {
       const keys = [...it.keys, ...(it.blank ? [null] : [])];
       const items = keys.map((k, x) => `<item x="${x}"${isPage && !page.keep(k) ? ' h="1"' : ""}/>`).join("");
       // ตัวกรองแบบเอาทุกค่ายกเว้นช่องว่าง ต้องนับค่าใหม่ที่ทีมเติมทีหลังด้วย (Cancel ที่ไม่เคยมีในไฟล์) ไม่งั้น Excel ไม่นับ (เจอจาก Excel จริง 05/12/2026)
-      return `<pivotField axis="${isPage ? "axisPage" : "axisRow"}"${isPage ? ' multipleItemSelectionAllowed="1"' : ""}${isPage && !page.keep(null) ? ' includeNewItemsInFilter="1"' : ""}${dateCols.has(c) ? ` numFmtId="${dateFmt}"` : ""}${dateCols.has(c) && !isPage ? ' sortType="ascending"' : ""} showAll="0"><items count="${n + 1}">${items}<item t="default"/></items></pivotField>`;
+      return `<pivotField axis="${isPage ? "axisPage" : colCol === c ? "axisCol" : "axisRow"}"${isPage ? ' multipleItemSelectionAllowed="1"' : ""}${isPage && !page.keep(null) ? ' includeNewItemsInFilter="1"' : ""}${dateCols.has(c) ? ` numFmtId="${dateFmt}"` : ""}${dateCols.has(c) && !isPage ? ' sortType="ascending"' : ""} showAll="0"><items count="${n + 1}">${items}<item t="default"/></items></pivotField>`;
     }
     return c === dataCol ? '<pivotField dataField="1" showAll="0"/>' : '<pivotField showAll="0"/>';
   });
@@ -135,7 +144,7 @@ export function pivotXml(spec) {
   // พื้นที่ของ PivotTable ต้องครอบค่าที่เขียนไว้ล่วงหน้าทั้งหมด ไม่งั้นตอน Excel คำนวณใหม่จะชนเซลล์ที่มีค่าแล้วขึ้น #SPILL! (เจอจาก Excel จริง 04/12/2026)
   const lines = Math.max(2, spec.lines || 2);
   const pageXml = page ? `<pageFields count="1"><pageField fld="${page.col}" hier="-1"/></pageFields>` : "";
-  const table = `${HEAD}<pivotTableDefinition xmlns="${NS}" name="${esc(name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" outline="1" outlineData="1" multipleFieldFilters="0" rowHeaderCaption="${esc(rowCaption)}"><location ref="${at}:${colLetter(col0(at) + 1)}${row0(at) + lines - 1}" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"${page ? ' rowPageCount="1" colPageCount="1"' : ""}/><pivotFields count="${header.length}">${pf.join("")}</pivotFields><rowFields count="${rowCols.length}">${rowCols.map((c) => `<field x="${c}"/>`).join("")}</rowFields><rowItems count="1"><i t="grand"><x/></i></rowItems><colItems count="1"><i/></colItems>${pageXml}<dataFields count="1"><dataField name="${esc(dataName)}" fld="${dataCol}" subtotal="count" baseField="0" baseItem="0"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
+  const table = `${HEAD}<pivotTableDefinition xmlns="${NS}" name="${esc(name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" outline="1" outlineData="1" multipleFieldFilters="0" rowHeaderCaption="${esc(rowCaption)}"${colCol == null ? "" : ` colHeaderCaption="${esc(header[colCol])}"`}><location ref="${at}:${colLetter(col0(at) + (colCol == null ? 1 : Math.max(1, (spec.width || 2) - 1)))}${row0(at) + lines - 1}" firstHeaderRow="1" firstDataRow="${colCol == null ? 1 : 2}" firstDataCol="1"${page ? ' rowPageCount="1" colPageCount="1"' : ""}/><pivotFields count="${header.length}">${pf.join("")}</pivotFields><rowFields count="${rowCols.length}">${rowCols.map((c) => `<field x="${c}"/>`).join("")}</rowFields><rowItems count="1"><i t="grand"><x/></i></rowItems>${colCol == null ? "" : `<colFields count="1"><field x="${colCol}"/></colFields>`}<colItems count="1">${colCol == null ? "<i/>" : '<i t="grand"><x/></i>'}</colItems>${pageXml}<dataFields count="1"><dataField name="${esc(dataName)}" fld="${dataCol}" subtotal="count" baseField="0" baseItem="0"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
   return { cache, records, table };
 }
 const col0 = (a) => { const m = /^([A-Z]+)/.exec(a)[1]; let n = 0; for (const ch of m) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };

@@ -112,9 +112,10 @@ const colNo = (ref) => { let n = 0, i = 0; for (; i < ref.length; i++) { const c
 /**
  * อ่านสมุดงาน คืน [{ name, hidden, rows: [{ r: เลขแถว Excel, v: [ค่า] }] }] ตามลำดับชีต
  * แถวที่ไม่มีช่องไหนเลยไม่อยู่ในผล (ผู้เรียกดูเลขแถวจาก r) ; opts.sheets = ชื่อชีตที่ต้องการ (ไม่ใส่ = ทุกชีต)
+ * opts.errorText = true: ช่อง error คืนข้อความ เช่น "#N/A" แทนค่าว่าง (หน้า Review Completed ห้ามให้ค่าหายเงียบ 29/12/2026)
  * onProgress(อ่านแล้วกี่ไบต์ของชีต, ทั้งหมด)
  */
-export async function readWorkbook(blob, { sheets: want, onProgress } = {}) {
+export async function readWorkbook(blob, { sheets: want, onProgress, errorText = false } = {}) {
   const idx = await zipIndex(blob);
   const wbx = await partText(blob, idx, "xl/workbook.xml");
   if (!wbx) throw new Error("ไม่พบสมุดงานในไฟล์ (xl/workbook.xml)");
@@ -169,7 +170,7 @@ export async function readWorkbook(blob, { sheets: want, onProgress } = {}) {
               if (vm) {
                 const raw = vm[1];
                 if (t === "s") val = sst[+raw] ?? "";
-                else if (t === "e") val = null; // ช่อง error เช่น #N/A SheetJS อ่านแบบ raw เป็นช่องว่าง ทำให้ตรงกัน
+                else if (t === "e") val = errorText ? unxml(raw) : null; // ช่อง error เช่น #N/A SheetJS อ่านแบบ raw เป็นช่องว่าง ทำให้ตรงกัน
                 else if (t === "str") val = unx(unxml(raw));
                 else if (t === "b") val = raw === "1" || raw === "true";
                 else if (t === "d") { const dd = new Date(raw); val = Number.isNaN(dd.getTime()) ? unxml(raw) : new Date(dd.getUTCFullYear(), dd.getUTCMonth(), dd.getUTCDate(), dd.getUTCHours(), dd.getUTCMinutes(), dd.getUTCSeconds()); }

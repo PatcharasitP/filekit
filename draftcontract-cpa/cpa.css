@@ -185,3 +185,12 @@ dialog.ask h3{margin:0 0 8px;font-size:17px;line-height:1.5;word-break:break-wor
 dialog.ask .msg{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.6}
 dialog.ask .row{display:flex;justify-content:flex-end;gap:10px}
 dialog.ask .row button{padding:9px 18px;border-radius:10px;font-size:15px}
+/* ปุ่มสลับหน้า ใช้ร่วมกับ completedcontract-cpa (พี่ปอนด์ขอ 29/12/2026) ขวาบนแถวเดียวกับหัว , จอแคบลงใต้หัว */
+header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 24px}
+.swap{display:flex;flex:none;border:1px solid var(--blue-line);border-radius:10px;overflow:hidden;background:var(--card);margin-top:4px}
+.swap>*{padding:8px 16px;font-size:14px;font-weight:600;line-height:1.5;white-space:nowrap;text-decoration:none;color:var(--blue)}
+.swap a+span,.swap span+a{border-left:1px solid var(--blue-line)}
+.swap [aria-current]{background:var(--blue);color:#fff}
+.swap a:hover{background:var(--blue-soft)}
+.swap a:focus-visible{outline:2px solid var(--blue);outline-offset:-3px;border-radius:9px}
+@media (max-width:640px){header.top{flex-direction:column}.swap{align-self:stretch}.swap>*{flex:1;text-align:center;padding:8px 10px}}

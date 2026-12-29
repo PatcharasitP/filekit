@@ -14,12 +14,16 @@
 <script src="../vendor/xlsx.full.min.js"></script>
 <script src="../vendor/jszip.min.js"></script>
 <script type="module" src="cpa.js"></script>
+<script type="module" src="switch.js"></script>
 </head>
 <body>
 <main>
-  <header>
-    <h1>CPA Draft Contract</h1>
-    <p>ชนงานวันนี้กับไฟล์รอบก่อน แล้วแบ่งงานใหม่ให้ทีม</p>
+  <header class="top">
+    <div>
+      <h1>CPA Draft Contract</h1>
+      <p>ชนงานวันนี้กับไฟล์รอบก่อน แล้วแบ่งงานใหม่ให้ทีม</p>
+    </div>
+    <nav class="swap" aria-label="สลับหน้า"><span aria-current="page">Draft Contract</span><a href="../completedcontract-cpa/">Completed Contract</a></nav>
   </header>
 
   <section class="card" id="s1">

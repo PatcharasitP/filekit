@@ -271,6 +271,7 @@ with sync_playwright() as pw:
         ck("PivotTable แถว Assign แล้ว Submit Date to Draft กรอง Status CPA นับ Contract Code", ([cf[f.x] for f in pt.rowFields], [cf[f.fld] for f in pt.pageFields], [(cf[d.fld], d.subtotal) for d in pt.dataFields]), (["Assign", "Submit Date to Draft"], ["Status CPA"], [("Contract Code", "count")]))
         import zipfile as _zf2, re as _re2
         _st = _zf2.ZipFile(out).read("xl/styles.xml").decode()
+        ck("ไฟล์ผลมีชุดสีเดียวกับ Template หัว Summary ฟ้าเท่ากัน (30/12/2026)", "xl/theme/theme1.xml" in _zf2.ZipFile(out).namelist(), True)
         _fmt = dict((int(i), c) for i, c in _re2.findall(r'<numFmt numFmtId="(\d+)" formatCode="([^"]+)"', _st))
         _di = cf.index("Submit Date to Draft")
         ck("SummaryDraft เรียงวันที่จากเก่าไปใหม่ (พี่ปอนด์ 05/12/2026)", pt.pivotFields[_di].sortType, "ascending")

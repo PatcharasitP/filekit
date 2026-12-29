@@ -660,7 +660,7 @@ export async function buildFile(p, res, onProgress) {
   // ชีต How to fill แบบเดียวกับ Template (พี่ปอนด์ 04/12/2026) อยู่ท้ายสุด ตัวอ่านข้ามเพราะไม่มีคอลัมน์ Contract Code ในหัว
   const rs = rulesSheet("draft", dr.header);
   sheets.push({ name: "How to fill", header: rs[0], rows: [...rs.slice(1), ...HISTORY_HELP], cols: [26, 10, 30, 26] });
-  return writeWorkbook(sheets, { onProgress });
+  return writeWorkbook(sheets, { onProgress, theme: true }); // สีหัว Summary เท่ากับ Template (30/12/2026)
 }
 
 /* รูปสรุปของวัน (พี่ปอนด์ขอ 04/12/2026 เผื่ออยากได้รูปวันที่ชนไฟล์) วาดเองบน canvas ไม่ต้องพึ่งไลบรารีจับภาพหน้าจอ

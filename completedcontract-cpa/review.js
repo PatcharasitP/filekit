@@ -299,7 +299,7 @@ function renderTable() {
   $("#tblCnt").textContent = `${fmt(show.length)} งาน`;
   if (!box.open) { tbl.replaceChildren(); return; } // พับอยู่ไม่ต้องสร้างแถว
   const names = people();
-  const cols = [["n", "แถว"], ["code", COL.key], ...(lc >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
+  const cols = [["n", "แถวใน Excel"], ["code", COL.key], ...(lc >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
   const valOf = (i, k) => { const r = S.res.rows[i]; return k === "n" ? String(i + 2) : k === "code" ? String(r[kc] ?? "") : k === "loc" ? String(r[lc] ?? "") : blank(r[p.ix.assign]) ? "(ว่าง)" : String(r[p.ix.assign]); };
   const cls = (k) => (k === "loc" || k === "code" ? { class: k } : {});
   const tbody = el("tbody");

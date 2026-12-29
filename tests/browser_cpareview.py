@@ -250,6 +250,7 @@ with sync_playwright() as pw:
     ck("ติ๊กแล้วแบ่งงานใหม่กับงานเก่าที่ไม่มีชื่อ", page.inner_text("#share em"), "งานใหม่ 2 งาน กับงานเก่าที่ยังไม่มีชื่อ 1 งาน แบ่งเป็น")
     ck("รายชื่อคน", sorted(page.locator("#people input").evaluate_all("e => e.map(x => x.value)")), ["สอง", "หนึ่ง"])
     page.fill("#newName", "สาม"); page.click("#addName")
+    ck("หัวคอลัมน์แรกบอกว่าเป็นแถวใน Excel", page.locator("#tbl thead th").first.inner_text(), "แถวใน Excel")
     ck("ตารางงานรายสัญญา: ใหม่ กับไม่มีชื่อ", [short(t) for t in page.locator("#tbl td.code").all_inner_texts()], ["A3", "N1", "N2"])
     page.locator("#tbl tbody tr").nth(0).locator("select").select_option("สาม")
     page.evaluate("document.querySelector('#perBox').open = true")

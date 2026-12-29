@@ -573,6 +573,7 @@ with sync_playwright() as pw:
     # พี่ปอนด์ 05/12/2026: ไม่เอาแถบเลื่อนในกล่อง ตารางยาวลงตามหน้าแบบงานรายคน หัวตารางค้างตอนเลื่อนหน้า
     ck("กดแล้วกาง ไม่มีแถบเลื่อนในกล่อง หัวตารางค้างด้านบน", (page.evaluate("document.querySelector('#tblBox').open"), page.evaluate("getComputedStyle(document.querySelector('#tbl thead th')).position"), page.evaluate("(() => { const w = document.querySelector('.tblwrap'); return w.scrollHeight > w.clientHeight + 1; })()")), (True, "sticky", False))
     ck("หัวกล่องชื่อ งานรายสัญญา เข้าชุดกับ งานรายคน (พี่ปอนด์ 05/12/2026)", page.inner_text("#tblBox > summary .gl"), "งานรายสัญญา")
+    ck("หัวคอลัมน์แรกบอกว่าเป็นแถวใน Excel", page.locator("#tbl thead th").first.inner_text(), "แถวใน Excel")
     ck("ช่องค้นหาทุกคอลัมน์ 4 ช่อง", page.locator("#tbl thead input[type=search]").evaluate_all("els => els.map(e => e.dataset.q)"), ["n", "code", "loc", "who"])
     page.fill("#tbl input[data-q=code]", code("P", 7)); page.wait_for_timeout(200)
     ck("ค้น Contract Code เหลือแถวเดียว โฟกัสยังอยู่ในช่องค้น", (page.locator("#tbl tbody tr select").count(), page.evaluate("document.activeElement?.dataset?.q")), (1, "code"))

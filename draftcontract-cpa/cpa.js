@@ -431,10 +431,10 @@ function renderTable() {
     const list = [...new Set([...chosen(), ...names, ...(cur ? [cur] : [])])];
     return [el("option", { value: "" }, "(ว่าง)"), ...list.map((n) => el("option", { value: n, selected: n === cur }, n))];
   };
-  const head = el("tr", {}, el("th", {}, "แถว"), el("th", {}, COL.key), locCol >= 0 ? el("th", { class: "loc" }, "Location Id") : null, el("th", {}, "Assign"));
+  const head = el("tr", {}, el("th", {}, "แถวใน Excel"), el("th", {}, COL.key), locCol >= 0 ? el("th", { class: "loc" }, "Location Id") : null, el("th", {}, "Assign"));
   /* ช่องค้นหาใต้หัวทุกคอลัมน์ (พี่ปอนด์ 05/12/2026 "มีช่องค้นหาแต่ละอันเลย 4 ช่อง") ค้นจากทุกงาน ไม่ใช่แค่ที่โชว์
      พิมพ์แล้ววาดเฉพาะแถว ช่องค้นหาไม่ถูกสร้างใหม่ โฟกัสไม่หลุด ; Assign ว่างค้นด้วยคำว่า ว่าง */
-  const cols = [["n", "แถว"], ["code", COL.key], ...(locCol >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
+  const cols = [["n", "แถวใน Excel"], ["code", COL.key], ...(locCol >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
   S.tblQ = S.tblQ || {};
   const valOf = (i, k) => {
     const row = S.res.rows[i];

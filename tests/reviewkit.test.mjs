@@ -126,12 +126,11 @@ run("③ ลำดับคอลัมน์", () => {
 });
 
 run("④ ค่าที่คนกรอก", () => {
-  const p = mk([t("A", "ขาด (05/12/26 10:11:12, Somebody)"), t("B", "x")], [o("a ", "x", " พี่หนึ่ง ", "ค้าง Remark", null, d(2026, 12, 7)), o("B", "x", "สอง", "ค้าง Remark", d(2026, 12, 9), "22/12/2026รอบ2")]);
+  const p = mk([t("A", "ขาด (05/12/26 10:11:12, Somebody)"), t("B", "x")], [o("a ", "x", " พี่หนึ่ง ", "ค้าง Remark", null, d(2026, 12, 7)), o("B", "x", "สอง", "ค้าง Remark", d(2026, 12, 9), d(2026, 12, 22))]);
   ck("Assign ตัดช่องว่าง จับคู่ไม่สนตัวพิมพ์กับช่องว่างท้าย", get(p, "A", "Assign"), "พี่หนึ่ง");
   ck("Submit Date CPA ว่างต้องว่างต่อ ห้ามเติมจากวงเล็บ", get(p, "A", "Submit Date CPA"), null);
   ck("Date mail แก้ = Mail Sent Date", get(p, "A", "Mail Sent Date"), d(2026, 12, 7));
   ck("Submit Date CPA ที่คนกรอกยกมา", get(p, "B", "Submit Date CPA"), d(2026, 12, 9));
-  ck("ข้อความในช่องวันที่คงไว้", get(p, "B", "Mail Sent Date"), "22/12/2026รอบ2");
   ck("ไม่มีงานใหม่", p.stats.new, 0);
 });
 
@@ -155,17 +154,33 @@ run("⑤ จับคู่ด้วยรหัสอย่างเดีย�
   ck("สมดุล", p.balance, { in: 10, review: 4, merged: 2, completed: 2, moved: 0, dup: 2, blankCode: 0 });
 });
 
-run("⑥ วันที่ พ.ศ. และช่องที่ไม่ใช่วันที่", () => {
-  const row = (c, start, mail, reason = CWR) => { const r = o(c, reason, "ก", CWR, null, mail); r[2] = start; return r; };
-  const p = K.plan({ task: { header: TH, rows: [t("A")], rowNos: [2] }, today: TODAY,
-    prev: { header: PH, rowNos: [3, 4, 5, 6, 7, 8], rows: [row("P1", new Date(2569, 4, 1), "   "), row("P2", "2571-02-29", null), row("P3", "#N/A", null), row("P4", d(1968, 10, 1), new Date(1900, 0, 28, 9, 36)), row("P5", null, "22/12/2026รอบ2"), row("A", "#N/A", "x")] } });
+run("⑥ วันที่ที่อ่านได้ แปลงเป็น ค.ศ.", () => {
+  const row = (c, start, mail = null) => { const r = o(c, CWR, "ก", CWR, null, mail); r[2] = start; return r; };
+  const p = mk([t("A")], [row("P1", new Date(2569, 4, 1), "   "), row("P2", "2571-02-29"), row("P3", "29/02/2571"), row("P4", d(1968, 10, 1)), row("P5", "1/12/2026", "02/12/2569 09:05")]);
   ck("พ.ศ. เป็น ค.ศ.", get(p, "P1", "Start Date"), d(2026, 5, 1));
   ck("ช่องว่างล้วนเป็นว่าง", get(p, "P1", "Mail Sent Date"), null);
-  ck("ข้อความ 2571-02-29 เป็น 29/02/2028", get(p, "P2", "Start Date"), d(2028, 2, 29));
-  ck("#N/A คงข้อความ", get(p, "P3", "Start Date"), "#N/A");
-  ck("ปี 1900 เก็บเป็นข้อความที่ตาเห็น", get(p, "P4", "Mail Sent Date"), "28/01/1900 09:36");
-  ck("ปี 1968 คงค่าเดิม ไม่เดาแทน", get(p, "P4", "Start Date"), d(1968, 10, 1));
-  ck("บอกจำนวนกับเลขแถว ; แถว A ใช้วันที่จาก taskList จึงแจ้งเฉพาะช่องที่ทีมกรอก", p.odd.map((x) => [x.file, x.col, x.kind, x.rows]), [["prev", "Mail Sent Date", "text", [6, 7, 8]], ["prev", "Start Date", "text", [5]], ["prev", "Start Date", "year", [6]]]);
+  ck("ข้อความ 2571-02-29 กับ 29/02/2571 เป็น 29/02/2028", [get(p, "P2", "Start Date"), get(p, "P3", "Start Date")], [d(2028, 2, 29), d(2028, 2, 29)]);
+  ck("ปี 1968 คงค่าเดิม", get(p, "P4", "Start Date"), d(1968, 10, 1));
+  ck("ข้อความ วัน/เดือน/ปี และมีเวลา", [get(p, "P5", "Start Date"), get(p, "P5", "Mail Sent Date")], [d(2026, 12, 1), new Date(2026, 11, 2, 9, 5)]);
+});
+
+run("⑥ก ช่องวันที่ที่ไม่ใช่วันที่ ต้องถูกปฏิเสธ", () => {
+  const H = [...PH, "Head DQM Date", "Date Assign", "Moved Out Date"];
+  const base = (c) => [...o(c, "x", "ก", "Done"), null, null, null], put = (c, m) => { const r = base(c); for (const [k, v] of Object.entries(m)) r[H.indexOf(k)] = v; return r; };
+  const chk = (rows, kind = "prev", h = H) => K.checkFile(kind, h, rows, rows.map((_, i) => i + 3));
+  const texts = (rows, ...a) => chk(rows, ...a).issues.map(K.issueText);
+  ck("รวมคอลัมน์กับค่าเดียวกันบรรทัดเดียว บอกครบทุกข้อในครั้งเดียว", texts([put("A", { "Start Date": "#N/A", "Date mail แก้": new Date(1900, 0, 28, 9, 36) }), put("B", { "Start Date": "#N/A" }), put("C", { "Start Date": "22/12/2026รอบ2" }), base(null)]),
+    ["Start Date: #N/A แถว 3, 4", "Date mail แก้: 28/01/1900 09:36 แถว 3", "Start Date: 22/12/2026รอบ2 แถว 5", "Contract Code ว่าง แถว 6"]);
+  for (const c of ["Start Date", SUBMIT_IN, "Submit Date CPA", "Date mail แก้", "Head DQM Date", "Date Assign", "Moved Out Date"]) ck(`ตรวจคอลัมน์ ${c}`, texts([put("A", { [c]: "รอบ2" })]), [`${c}: รอบ2 แถว 3`]);
+  for (const v of [46000, 0, "31/02/2026", "12/25/2026", "2026-13-01", new Date(1900, 5, 1), new Date(1899, 11, 31, 9, 36), new Date(NaN), true]) ck(`ผิด: ${v instanceof Date && Number.isNaN(v.getTime()) ? "วันที่เสีย" : String(v).slice(0, 25)}`, chk([put("A", { "Start Date": v })]).issues.length, 1);
+  for (const v of ["  ", "2571-02-29", "29/02/2571", "29/12/2026", d(1966, 1, 1), d(1972, 12, 31), new Date(2571, 0, 1)]) ck(`ไม่ผิด: ${String(v).slice(0, 25)}`, chk([put("A", { "Start Date": v })]).issues, []);
+  ck("เลข 0 ใน Head DQM Date ไม่ผิด ทุกรูปแบบ", texts([put("A", { "Head DQM Date": 0 }), put("B", { "Head DQM Date": "0" }), put("C", { "Head DQM Date": new Date(1899, 11, 31) })]), []);
+  ck("เลขอื่นใน Head DQM Date ผิด", texts([put("A", { "Head DQM Date": 5 })]), ["Head DQM Date: 5 แถว 3"]);
+  ck("ข้อความในคอลัมน์ที่ไม่ใช่วันที่ไม่เกี่ยว", texts([put("A", { "Rejected By": "#N/A" })]), []);
+  ck("taskList ก็ตรวจ พร้อมรหัสซ้ำในครั้งเดียว", texts([t("A"), ["a", "L", "#N/A", null, null, null]], "review", TH), ["Contract Code ซ้ำ: A แถว 3, 4", "Start Date: #N/A แถว 4"]);
+  ck("ชีต History ตรวจวันที่อย่างเดียว ไม่บังคับคอลัมน์", ((c) => [c.missing, c.issues.map(K.issueText)])(K.checkFile("history", ["Contract Code", "Moved Out Date"], [["A", "x"]], [2])), [[], ["Moved Out Date: x แถว 2"]]);
+  ck("ขาดคอลัมน์ก็ยังบอกวันที่ผิดด้วย", ((c) => [c.missing, c.issues.length])(K.checkFile("review", ["Contract Code", "Start Date"], [["A", "x"]], [2])), [["Rejected Reason"], 1]);
+  ck("ข้อความรายแถวของไฟล์ Error", [...chk([put("A", { "Start Date": "#N/A", "Date Assign": "x" })]).byRow], [[3, "Start Date: #N/A, Date Assign: x"]]);
 });
 
 run("⑥ข ไม่เหลือปี พ.ศ. ในทุกคอลัมน์ทุกชีต", () => {
@@ -177,7 +192,7 @@ run("⑥ข ไม่เหลือปี พ.ศ. ในทุกคอลั�
     prev: { header: [...DH, ...PH.slice(-4)], rows: [pr("P", "x", be, be), pr("H", null, be), pr("H0", null, 0), pr("H1", null, "2569-12-17")] } });
   const g = (c, col = "Head DQM Date") => { const x = [...all(p), ...p.historyRows].find((q) => q[0] === c); return x[p.historyHeader.indexOf(col)]; };
   ck("Head DQM Date เป็น ค.ศ. ทั้งสามชีต", ["A", "P", "D", "H", "H1"].map((c) => g(c)), Array(5).fill(ce));
-  ck("เลข 0 คงไว้ ไม่นับว่าแปลก", [g("Z"), g("H0"), p.odd], [0, 0, []]);
+  ck("เลข 0 คงไว้", [g("Z"), g("H0")], [0, 0]);
   ck("วันที่ในคอลัมน์อื่นก็แปลง", g("P", "Remark"), ce);
   ck("ไม่มีช่องไหนปีเกิน 2400", [...all(p), ...p.historyRows].flat().filter((v) => v instanceof Date && v.getFullYear() > 2400).length, 0);
 });
@@ -279,8 +294,8 @@ run("⑨ ตัวเลขสรุป", () => {
 
 run("⑩ ตรวจไฟล์", () => {
   const c = K.checkFile("task", TH, [t("A"), t("a "), t(null)], [2, 3, 5]);
-  ck("taskList รหัสซ้ำและว่าง", [...c.byRow.keys()], [3, 5]);
-  ck("ไฟล์เดิมรหัสซ้ำได้ ช่องวันที่แปลกไม่ตีกลับ", K.checkFile("prev", PH, [o("A", "x", "ก", "Done", null, "รอบ2"), o("A", "x", "ก", null)]).errors, []);
+  ck("taskList รหัสซ้ำบอกทั้งคู่ และรหัสว่าง", [...c.byRow.keys()], [2, 3, 5]);
+  ck("ไฟล์เดิมรหัสซ้ำได้", K.checkFile("prev", PH, [o("A", "x", "ก", "Done"), o("A", "x", "ก", null)]).issues, []);
   ck("ขาดคอลัมน์ที่ตัดสินกติกา", K.checkFile("prev", ["Contract Code", "Assign"], []).missing, ["Status CPA", "Rejected Reason"]);
   const sh = (name, header = PH) => ({ name, header, rows: [] });
   ck("เลือกครบสามชีต", [K.pickSources([sh("SummaryReviewCompleted", ["x"]), sh("Completed"), sh("History"), sh("ReviewCompleted")])].map((q) => [q.prev.name, q.closed.name, q.history.name])[0], ["ReviewCompleted", "Completed", "History"]);

@@ -54,6 +54,7 @@ function tableFrom(list, csv) {
   }
   return { header: keep.map((i) => header0[i]), rows, rowNos };
 }
+const XLS_ERR = { 0: "#NULL!", 7: "#DIV/0!", 15: "#VALUE!", 23: "#REF!", 29: "#NAME?", 36: "#NUM!", 42: "#N/A" };
 async function readSheets(file) {
   const buf = new Uint8Array(await file.arrayBuffer());
   if (new TextDecoder().decode(buf.subarray(0, 18)) === "[InternetShortcut]")
@@ -70,14 +71,16 @@ async function readSheets(file) {
     const wb = fixExcelDateSkew(await readXlsx(buf, { type: "array", cellDates: true }));
     const info = (wb.Workbook && wb.Workbook.Sheets) || [];
     book = wb.SheetNames.map((name) => {
-      const ws = wb.Sheets[name], first = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]).s.r + 1 : 1;
+      const ws = wb.Sheets[name];
+      for (const k of Object.keys(ws)) if (ws[k] && ws[k].t === "e") Object.assign(ws[k], { t: "s", v: ws[k].w || XLS_ERR[ws[k].v] || "#ERROR" }); // sheet_to_json ทิ้งช่อง error เป็นว่าง ต้องเห็น #N/A
+      const first = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]).s.r + 1 : 1;
       return { name, hidden: !!(info.find((s) => s.name === name) || {}).Hidden, rows: XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, blankrows: true, raw: true }).map((v, i) => ({ r: first + i, v: v || [] })) };
     });
   }
   const out = [];
   for (const sh of book) {
     const t = sh.hidden ? null : tableFrom(sh.rows, csv);
-    if (t && t.header.length) out.push({ name: sh.name, ...t });
+    if (t && t.header.length) out.push({ name: sh.name, csv, ...t });
   }
   if (!out.length) throw new Error(`${file.name} ไม่มีข้อมูล`);
   return out;
@@ -86,20 +89,26 @@ async function readSheets(file) {
 /* ── ไฟล์ผิด ─────────────────────────────────────────────── */
 function showErr(msg) { const e = $("#err"); e.textContent = msg || ""; e.hidden = !msg; }
 class Rejected extends Error {
-  constructor(kind, file, sheet, check) { super("rejected"); Object.assign(this, { kind, file, sheet, check }); }
+  constructor(file, sheets, swap = null) { super("rejected"); Object.assign(this, { file, sheets, swap }); }
 }
-const SHOW = 5;
+/** ตรวจทุกชีตที่อ่าน list = [[ชนิด, ชีต]] ผิดข้อไหนก็ตามโยน Rejected ที่มีครบทุกข้อของไฟล์ */
+function checkAll(file, list, swap = null) {
+  const sheets = list.filter(([, t]) => t).map(([kind, t]) => ({ ...t, check: K.checkFile(kind, t.header, t.rows, t.rowNos) }));
+  if (swap || sheets.some(({ check: c }) => c.missing.length || c.issues.length)) throw new Rejected(file, sheets, swap);
+}
+const LINE_MAX = 50;
 function showReject(r) {
-  const n = r.check.byRow.size, miss = r.check.missing;
-  const lines = miss.length ? miss.map((c) => el("li", {}, `ไม่พบคอลัมน์ "${c}"`)) : [...r.check.byRow].slice(0, SHOW).map(([row, msg]) => el("li", {}, `Row ${row}: ${msg}`));
+  const n = r.sheets.reduce((a, { check: c }) => a + c.missing.length + c.issues.reduce((b, x) => b + x.rows.length, 0), r.swap ? 1 : 0);
+  const at = (t) => (t.csv ? "" : `ชีต ${t.name} `);
+  const lines = [...(r.swap ? [r.swap] : []), ...r.sheets.flatMap((t) => [...t.check.missing.map((c) => `${at(t)}ไม่พบคอลัมน์ "${c}"`), ...t.check.issues.map((x) => at(t) + K.issueText(x))])];
   $("#err").replaceChildren(...[
-    el("b", {}, miss.length ? `${FILES[r.kind]} ถูกตีกลับ ขาด ${miss.length} คอลัมน์` : `${FILES[r.kind]} ถูกตีกลับ ${fmt(n)} แถวมีปัญหา`),
-    el("ul", {}, ...lines),
-    n > SHOW ? el("div", {}, `และอีก ${fmt(n - SHOW)} แถวในไฟล์ Error`) : null,
-    miss.length ? null : el("button", { type: "button", id: "errDl", onclick: () => downloadErrors(r) }, "ดาวน์โหลดไฟล์ Error")].filter(Boolean));
+    el("b", {}, `${r.file} ถูกตีกลับ ${fmt(n)} จุด`),
+    el("ul", {}, ...lines.slice(0, LINE_MAX).map((t) => el("li", {}, t))),
+    lines.length > LINE_MAX ? el("div", {}, `และอีก ${fmt(lines.length - LINE_MAX)} รายการในไฟล์ Error`) : null,
+    r.sheets.some((t) => t.check.byRow.size) ? el("button", { type: "button", id: "errDl", onclick: () => downloadErrors(r) }, "ดาวน์โหลดไฟล์ Error") : null].filter(Boolean));
   $("#err").hidden = false;
 }
-const downloadErrors = async (r) => save(await buildErrors(r.sheet, r.check), `${r.file.replace(/\.[^.]+$/, "")}_errors.xlsx`);
+const downloadErrors = async (r) => save(await buildErrors(r.sheets), `${r.file.replace(/\.[^.]+$/, "")}_errors.xlsx`);
 
 /* ── ช่องใส่ไฟล์ ─────────────────────────────────────────── */
 const LOCKED = `ใส่ไฟล์ ${FILES.review} ก่อน แล้วค่อยใส่ ${FILES.completed}`;
@@ -146,7 +155,8 @@ function setupDrop(id, onFile) {
     }
     refresh();
   };
-  input.addEventListener("change", () => take(input.files[0]));
+  // ล้างค่าหลังหยิบไฟล์ ไม่งั้นแก้ไฟล์เดิมใน Excel แล้วเลือกไฟล์ชื่อเดิมซ้ำ เบราว์เซอร์ไม่แจ้งว่าเปลี่ยน กล่องปฏิเสธค้าง (เทสจับได้ 29/12/2026)
+  input.addEventListener("change", () => { const f = input.files[0]; input.value = ""; take(f); });
   box.addEventListener("dragover", (e) => { e.preventDefault(); if (!locked()) box.classList.add("over"); });
   box.addEventListener("dragleave", () => box.classList.remove("over"));
   box.addEventListener("drop", (e) => {
@@ -455,10 +465,9 @@ const takeTask = (kind, key) => async (f) => {
   const [t] = await readSheets(f);
   if (findCol(t.header, COL.assign) >= 0 || findCol(t.header, COL.status) >= 0)
     throw new Error(`ไฟล์ช่อง ${FILES[kind]} มีคอลัมน์ Assign หรือ Status CPA น่าจะเป็นไฟล์รอบก่อน ช่องนี้ต้องเป็นไฟล์ที่โหลดจาก SMT`);
-  const c = K.checkFile(kind, t.header, t.rows, t.rowNos);
-  if (c.missing.length || c.errors.length) throw new Rejected(kind, f.name, t, c);
-  if (K.swapped(kind, t.header, t.rows))
-    throw new Error(kind === "review" ? `ไฟล์ช่อง ${FILES.review} มีคำ completed with remark น่าจะใส่ไฟล์สลับช่องกับ ${FILES.completed}` : `ไฟล์ช่อง ${FILES.completed} ไม่มีคำ completed with remark เลย น่าจะใส่ไฟล์สลับช่องกับ ${FILES.review}`);
+  const swap = findCol(t.header, COL.reason) < 0 || !K.swapped(kind, t.header, t.rows) ? null
+    : kind === "review" ? `มีคำ completed with remark น่าจะใส่ไฟล์สลับช่องกับ ${FILES.completed}` : `ไม่มีคำ completed with remark เลย น่าจะใส่ไฟล์สลับช่องกับ ${FILES.review}`;
+  checkAll(f.name, [[kind, t]], swap);
   S[key] = t;
   if (key === "completed") S.doneBad = false;
 };
@@ -468,10 +477,7 @@ setupDrop("#dropPrev", async (f) => {
   S.src = null;
   const { prev, closed, history, wrong } = K.pickSources(await readSheets(f));
   if (wrong) throw new Error(`${f.name} เป็นไฟล์ของหน้า CPA Draft Contract ช่องนี้ต้องเป็นไฟล์ completedContract`);
-  for (const t of [prev, closed].filter(Boolean)) {
-    const c = K.checkFile("prev", t.header, t.rows, t.rowNos);
-    if (c.missing.length || c.errors.length) throw new Rejected("prev", f.name, t, c);
-  }
+  checkAll(f.name, [["prev", prev], ["prev", closed], ["history", history]]);
   S.src = { prev, closed, history };
 });
 const addName = () => {

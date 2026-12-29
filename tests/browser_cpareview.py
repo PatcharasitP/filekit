@@ -72,15 +72,21 @@ for c, h in enumerate(HEAD + ["Assign", "Status CPA", "Submit Date CPA", "Date m
 PREV_ROWS = [
     old("A1", "เก่า", "หนึ่ง ", "ค้าง Remark", dt.datetime(2026, 12, 5)),
     old("A2", "ขาดเอกสาร", "หนึ่ง", "ค้าง Remark", loc="SRT1 [SNI1]"), old("A2", "ขาดเอกสาร", "สอง", "ค้าง Remark", loc="SRT1 [SNI1]"),
-    old("A3", None, None, None), old("A4", "ขาดเอกสาร", "สอง", "Re-App.", mail="22/12/2026รอบ2"), old("A5", None, "สอง", None),
+    old("A3", None, None, None), old("A4", "ขาดเอกสาร", "สอง", "Re-App.", mail=dt.datetime(2026, 12, 22)), old("A5", None, "สอง", None),
     old("P1", "ขาดเอกสาร", "หนึ่ง", "ค้าง Remark"), old("P2", "ขาดเอกสาร", "หนึ่ง", "ค้าง Remark", mail=" "),
-    old("P3", CWR, "สอง", CWR, start="#N/A"), old("P3", CWR, "สอง", CWR, start="#N/A"),
+    old("P3", CWR, "สอง", CWR), old("P3", CWR, "สอง", CWR),
     old("H1", None, "สอง", "Done"), old("H2", None, "สอง", None)]
 for r, row in enumerate(PREV_ROWS, 3):
     for c, v in enumerate(row, 1):
         if v is not None:
             ws.cell(r, c, v)
 wb.save(PREV)
+# สำเนาที่ช่องวันที่ผิดรูปแบบ 5 ช่อง: #N/A เป็นช่อง error จริงของ Excel , ข้อความ , ปี 1900 ; ปี 1968 กับข้อความ 29/02/2571 ไม่ผิด
+BAD = TMP / "bad.xlsx"
+SC, MC, DQ = HEAD.index("Start Date") + 1, len(HEAD) + 4, HEAD.index("Head DQM Date") + 1
+for r, c, v in [(3, SC, "#N/A"), (5, SC, "#N/A"), (7, MC, "22/12/2026รอบ2"), (8, MC, dt.datetime(1900, 1, 28, 9, 36)), (9, DQ, "x"), (10, SC, dt.datetime(1968, 10, 1)), (11, SC, "29/02/2571"), (12, DQ, 0)]:
+    ws.cell(r, c, v)
+wb.save(BAD)
 
 
 def put(page, box, path):
@@ -146,13 +152,48 @@ with sync_playwright() as pw:
     dupf = TMP / "dup.csv"
     write_csv(dupf, [task("A1"), task("A1"), task("A2")])
     put(page, "#dropReview", dupf)
-    ck("รหัสซ้ำใน taskList ตีกลับพร้อมเลขแถว", "Row 3: Contract Code ซ้ำกับแถว 2" in page.inner_text("#err"), True)
+    ck("รหัสซ้ำใน taskList ตีกลับพร้อมเลขแถว", f"Contract Code ซ้ำ: {code('A1')} แถว 2, 3" in page.inner_text("#err"), True)
     _, ef = download(page, "#errDl")
-    eh, er = rows_of(openpyxl.load_workbook(ef)["Data"])
-    ck("ไฟล์ Error บอกจุดผิดที่แถวเดิม", (eh[-1], er[1]["ERROR"], er[0]["ERROR"]), ("ERROR", "Row 3: Contract Code ซ้ำกับแถว 2", None))
+    eh, er = rows_of(openpyxl.load_workbook(ef)["Sheet1"])
+    ck("ไฟล์ Error บอกจุดผิดที่แถวเดิม", (eh[-1], er[1]["ERROR"], er[2]["ERROR"]), ("ERROR", f"Row 3: Contract Code ซ้ำ: {code('A1')}", None))
+
+    print("\n━━ ①ข ช่องวันที่ผิดรูปแบบ ไม่รับไฟล์ (พี่ปอนด์ 29/12/2026) ━━")
+    lines = lambda: (page.inner_text("#err b"), page.locator("#err li").all_inner_texts())
+    bad_task = TMP / "badtask.csv"
+    write_csv(bad_task, [task("A1"), [*task("A2")[:3], "#N/A", *task("A2")[4:]], [*task("A3", CWR)[:12], "รอ", *task("A3", CWR)[13:]]])
+    put(page, "#dropReview", bad_task)
+    ck("taskList Review: วันที่ผิดสองช่องกับสลับช่อง บอกครบในครั้งเดียว", lines(), ("badtask.csv ถูกตีกลับ 3 จุด", ["มีคำ completed with remark น่าจะใส่ไฟล์สลับช่องกับ taskList (Completed)", "Start Date: #N/A แถว 3", "Submit Date from SAR to Waiting Review Legal SMT: รอ แถว 4"]))
+    put(page, "#dropReview", REVIEW)
+    put(page, "#dropDone", bad_task)
+    ck("taskList Completed ก็ตรวจ", lines()[1], ["Start Date: #N/A แถว 3", "Submit Date from SAR to Waiting Review Legal SMT: รอ แถว 4"])
+    page.click("#doneOff")
+    put(page, "#dropPrev", BAD)
+    ck("ไฟล์รอบก่อน: ชื่อไฟล์ ชีต คอลัมน์ ค่า เลขแถว รวมค่าเดียวกันบรรทัดเดียว ; 0 ใน Head DQM Date กับปี 1968 กับ 29/02/2571 ไม่ผิด", lines(), ("bad.xlsx ถูกตีกลับ 5 จุด", ["ชีต Complete Start Date: #N/A แถว 3, 5", "ชีต Complete Date mail แก้: 22/12/2026รอบ2 แถว 7", "ชีต Complete Date mail แก้: 28/01/1900 09:36 แถว 8", "ชีต Complete Head DQM Date: x แถว 9"]))
+    ck("ไม่คำนวณ ไม่มีปุ่มโหลด", (page.is_visible("#s2"), page.is_visible("#dl"), page.is_visible("#save")), (False, False, False))
+    for wd in (1360, 390):
+        page.set_viewport_size({"width": wd, "height": 900})
+        ck(f"กล่องปฏิเสธไม่ล้นที่ {wd}", page.evaluate("document.documentElement.scrollWidth"), wd)
+        page.screenshot(path=str(SHOTS / f"04_reject_{wd}.png"), full_page=True)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    _, ef = download(page, "#errDl")
+    we = openpyxl.load_workbook(ef)
+    ck("ไฟล์ Error: ชีตเดิม แถวเดิม บอกจุดผิด", (we.sheetnames, [(r, we["Complete"].cell(r, len(HEAD) + 5).value) for r in range(3, 11)]), (["Complete", "How to fill"], [(3, "Row 3: Start Date: #N/A"), (4, None), (5, "Row 5: Start Date: #N/A"), (6, None), (7, "Row 7: Date mail แก้: 22/12/2026รอบ2"), (8, "Row 8: Date mail แก้: 28/01/1900 09:36"), (9, "Row 9: Head DQM Date: x"), (10, None)]))
+    put(page, "#dropPrev", ef)
+    ck("ใส่ไฟล์ Error ที่ยังไม่แก้ ได้จุดผิดเท่าเดิม", lines()[1], ["ชีต Complete Start Date: #N/A แถว 3, 5", "ชีต Complete Date mail แก้: 22/12/2026รอบ2 แถว 7", "ชีต Complete Date mail แก้: 28/01/1900 09:36 แถว 8", "ชีต Complete Head DQM Date: x แถว 9"])
+    for r, c in [(3, SC), (5, SC), (7, MC), (8, MC), (9, DQ)]:
+        we["Complete"].cell(r, c).value = None
+    we.save(ef)
+    put(page, "#dropPrev", ef)
+    ck("แก้ในไฟล์ Error แล้วใส่กลับ รับไฟล์และคำนวณ", (page.is_visible("#err"), page.is_visible("#s2")), (False, True))
+    xls = TMP / "old.xls"
+    import base64
+    xls.write_bytes(base64.b64decode(page.evaluate("([h]) => { const ws = XLSX.utils.aoa_to_sheet([h, ['ZZXA1', 'x']]); ws['C2'] = {t: 'e', v: 42, w: '#N/A'}; ws['!ref'] = 'A1:E2'; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Complete'); return XLSX.write(wb, {bookType: 'biff8', type: 'base64'}); }", [["Contract Code", "Rejected Reason", "Start Date", "Assign", "Status CPA"]])))
+    put(page, "#dropPrev", xls)
+    ck("ไฟล์ .xls รุ่นเก่าก็เห็น #N/A", lines(), ("old.xls ถูกตีกลับ 1 จุด", ["ชีต Complete Start Date: #N/A แถว 2"]))
 
     print("\n━━ ② ไม่ใส่ Completed แล้วค่อยใส่ ━━")
     put(page, "#dropReview", REVIEW)
+    put(page, "#dropDone", REVIEW)   # ผิดช่อง ค้างไว้ให้ข้อถัดไปตรวจ
     ck("ยังไม่มีไฟล์รอบก่อน ไม่โชว์สรุป", page.is_visible("#s2"), False)
     put(page, "#dropPrev", PREV)
     ck("ไฟล์ Completed ที่แนบไว้อ่านไม่ผ่าน ไม่คำนวณจนกว่าจะแก้หรือเอาออก", page.is_visible("#s2"), False)
@@ -199,7 +240,7 @@ with sync_playwright() as pw:
     m = {short(r["Contract Code"]): r for r in main}
     ck("ข้อความวันที่กับชื่อคงต้นฉบับ", m["A5"]["Rejected Reason"], STAMP)
     ck("ข้อความหลายบรรทัดใช้ของ taskList วันนี้", re.sub(r"_x000D_|\r", "", m["A1"]["Rejected Reason"]), "ขาดเอกสาร\nบรรทัดสอง")
-    ck("ค่าที่คนกรอก", (m["A1"]["Assign"], m["A1"]["Submit Date CPA"], m["A4"]["Mail Sent Date"], m["A2"]["Assign"], m["A3"]["Assign"]), ("หนึ่ง", dt.datetime(2026, 12, 5), "22/12/2026รอบ2", "หนึ่ง", "สาม"))
+    ck("ค่าที่คนกรอก", (m["A1"]["Assign"], m["A1"]["Submit Date CPA"], m["A4"]["Mail Sent Date"], m["A2"]["Assign"], m["A3"]["Assign"]), ("หนึ่ง", dt.datetime(2026, 12, 5), dt.datetime(2026, 12, 22), "หนึ่ง", "สาม"))
     ck("พ.ศ. เป็น ค.ศ.", (m["A1"]["Start Date"], m["A1"]["End Date"]), (dt.datetime(2026, 3, 1), dt.datetime(2028, 2, 29)))
     ck("ทุกแถวใน ReviewCompleted มีชื่อ", [r["Assign"] is not None for r in main], [True] * 7)
     ck("Date Assign เฉพาะที่ได้ชื่อวันนี้", [k for k, r in m.items() if r["Date Assign"]], ["A3", "N1", "N2"])
@@ -208,7 +249,6 @@ with sync_playwright() as pw:
     ck("ข้อความจาก Completed ไม่แก้คำสะกด , ข้อความเดิมไม่ถูกวันที่กับชื่อทับ", (comp[0]["Rejected Reason"], comp[1]["Rejected Reason"]), (NEWC, "ขาดเอกสาร"))
     h3, hist = rows_of(w["History"])
     ck("History", (h3[-2:], [(short(r["Contract Code"]), r["Status CPA"], r["Moved Out Date"].date(), r["Moved Out Round"]) for r in hist]), (["Moved Out Date", "Moved Out Round"], [("P3", CWR, TODAY, 1), ("H1", "Done", TODAY, 1), ("H2", NONE, TODAY, 1)]))
-    ck("P3 ไม่อยู่ทั้งสองไฟล์ไป History ค่า #N/A คงไว้", hist[0]["Start Date"], "#N/A")
     for sh in ("ReviewCompleted", "Completed"):
         dv = [v for v in w[sh].data_validations.dataValidation if v.type == "list"]
         ck(f"dropdown 5 ค่าในชีต {sh}", [v.formula1 for v in dv], ['"' + ",".join([CWR, "Done", "Re-Approved", "Remark", NONE]) + '"'])
@@ -234,6 +274,12 @@ with sync_playwright() as pw:
     put(page, "#dropPrev", again)
     _, out3 = download(page)
     ck("คนแก้ Remark เป็น Re-Approved ในไฟล์ แล้วใส่กลับ ยังเป็น Re-Approved", {short(r["Contract Code"]): r["Status CPA"] for r in rows_of(openpyxl.load_workbook(out3)["ReviewCompleted"])[1]}["A1"], "Re-Approved")
+
+    w["ReviewCompleted"].cell(2, h.index("Date Assign") + 1, "เมื่อวาน"); w["Completed"].cell(3, h.index("Submit Date CPA") + 1, "#N/A"); w["History"].cell(2, h3.index("Moved Out Date") + 1, "ไม่รู้")
+    multi = TMP / "multi.xlsx"; w.save(multi)
+    put(page, "#dropPrev", multi)
+    ck("ไฟล์ผลของเรา ตรวจครบสามชีต บอกในครั้งเดียว", lines(), ("multi.xlsx ถูกตีกลับ 3 จุด", ["ชีต ReviewCompleted Date Assign: เมื่อวาน แถว 2", "ชีต Completed Submit Date CPA: #N/A แถว 3", "ชีต History Moved Out Date: ไม่รู้ แถว 2"]))
+    ck("ไฟล์ Error มีครบทุกชีต แก้แล้วข้อมูลชีตอื่นไม่หาย", openpyxl.load_workbook(download(page, "#errDl")[1]).sheetnames, ["ReviewCompleted", "Completed", "History", "How to fill"])
 
     print("\n━━ ⑤ Template รูป มือถือ บันทึกทับ ━━")
     tn, tp = download(page, "#tpl")

@@ -27,9 +27,8 @@ const OLD_STATUS = { "ค้าง remark": REMARK, "re-app.": REAPP };
 const ALIASES = { [COL.mail]: ["Date mail แก้"], [REASON]: ["Reject reason"] };
 const TEAM = [COL.assign, COL.status, COL.submit, COL.mail, COL.dateAssign];
 const FRONT = [COL.key, COL.assign, SUBMIT_IN, REASON, COL.status, COL.submit, COL.mail];
-// Head DQM Date ในไฟล์จริงเป็นวันที่ปนเลข 0 จึงไม่ตรวจว่าแปลก แต่ปี พ.ศ. แปลงเหมือนคอลัมน์อื่น (projector)
-const DQM = "Head DQM Date";
-const DATES = new Set([...TASK_COLUMNS.filter((c) => /Date/.test(c) && c !== DQM), COL.submit, COL.mail, COL.dateAssign].map((s) => s.toLowerCase()));
+const DQM = "Head DQM Date"; // ไฟล์จริงเป็นวันที่ปนเลข 0
+const DATES = new Set([...TASK_COLUMNS.filter((c) => /Date/.test(c)), COL.submit, COL.mail, ...ALIASES[COL.mail], COL.dateAssign, COL.moved].map((s) => s.toLowerCase()));
 const isDateCol = (h) => DATES.has(String(h).trim().toLowerCase());
 
 const low = (v) => String(v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -81,20 +80,28 @@ export function swapped(kind, header, rows) {
 }
 
 /* ── ค่าในช่อง ─────────────────────────────────────────── */
-const SAFE_FROM = new Date(1900, 2, 1);
-/** ช่องวันที่: พ.ศ. เป็น ค.ศ. , ก่อน 01/03/1900 เก็บเป็นข้อความ (Excel นับวันช่วงนั้นเพี้ยน) , ไม่ใช่วันที่คงข้อความไว้ */
-function dateCell(v) {
-  if (isBlank(v)) return null;
-  if (v instanceof Date) {
-    if (Number.isNaN(v.getTime())) return null;
-    const x = ceDate(v);
-    if (x >= SAFE_FROM) return x;
-    const hm = x.getHours() || x.getMinutes() ? ` ${p2(x.getHours())}:${p2(x.getMinutes())}` : "";
-    return `${p2(x.getDate())}/${p2(x.getMonth() + 1)}/${x.getFullYear()}${hm}`;
-  }
-  return (typeof v === "string" && isoDate(v)) || v;
+/** ข้อความ วัน/เดือน/ปี หรือ ปี-เดือน-วัน (มีเวลาต่อท้ายได้) เป็นวันที่ ปี พ.ศ. แปลงเป็น ค.ศ. ; อ่านไม่ได้ = null */
+function textDate(s) {
+  const m = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s.trim());
+  if (!m || +m[2] > 23 || +m[3] > 59 || +m[4] > 59) return null;
+  const x = isoDate(m[1].includes("/") ? m[1].split("/").reverse().map((n) => p2(n)).join("-") : m[1]);
+  if (x && m[2]) x.setHours(+m[2], +m[3], +(m[4] || 0));
+  return x;
 }
-const oddDate = (v) => v != null && !(v instanceof Date && v.getFullYear() >= 2000 && v.getFullYear() < 2100);
+/** อ่านช่องวันที่: null = ว่าง , Date หรือ 0 (เฉพาะ Head DQM Date) = ใช้ได้ , undefined = มีค่าแต่ไม่ใช่วันที่ (รวมปี 1900 ที่ Excel ได้มาจากตัวเลขหรือเวลา) */
+function readDate(v, zeroOk) {
+  if (isBlank(v)) return null;
+  if (zeroOk && (v === 0 || (typeof v === "string" && v.trim() === "0") || (v instanceof Date && v.getFullYear() === 1899 && !v.getHours() && !v.getMinutes()))) return 0;
+  const x = v instanceof Date ? ceDate(v) : typeof v === "string" ? textDate(v) : null;
+  return x && x.getFullYear() > 1900 ? x : undefined;
+}
+/** ค่าที่คนเห็นใน Excel ใช้ในข้อความแจ้ง และเขียนวันที่ก่อน 01/03/1900 ลงไฟล์ (Excel นับวันช่วงนั้นเพี้ยน) */
+export function showValue(v) {
+  if (!(v instanceof Date)) return String(v).replace(/\s+/g, " ").trim();
+  if (Number.isNaN(v.getTime())) return "วันที่เสีย";
+  const hm = v.getHours() || v.getMinutes() ? ` ${p2(v.getHours())}:${p2(v.getMinutes())}` : "";
+  return (v.getFullYear() < 1900 ? "00/01/1900" : `${p2(v.getDate())}/${p2(v.getMonth() + 1)}/${v.getFullYear()}`) + hm;
+}
 const sig = (v) => (v instanceof Date ? "d" + v.getTime() : isBlank(v) ? "" : typeof v + ":" + String(v));
 const rowSig = (r) => r.map(sig).join("\u0001");
 const dayKey = (v) => (v instanceof Date ? `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}` : isBlank(v) ? "" : String(v).trim());
@@ -105,14 +112,14 @@ function projector(src, header) {
     const alias = Object.keys(ALIASES).find((k) => low(k) === low(h));
     return [h, ...(alias ? ALIASES[alias] : [])].map((n) => findCol(src, n)).filter((i) => i >= 0);
   });
-  const kind = header.map((h) => (isDateCol(h) || h === COL.moved || low(h) === low(DQM) ? "date" : h === COL.status ? "status" : h === COL.assign ? "trim" : ""));
+  const kind = header.map((h) => (low(h) === low(DQM) ? "dqm" : isDateCol(h) ? "date" : h === COL.status ? "status" : h === COL.assign ? "trim" : ""));
   return (row) => header.map((_, c) => {
     let v = null;
     for (const i of from[c]) if (!isBlank(row[i])) { v = row[i]; break; }
     if (v == null) return null;
-    if (kind[c] === "date") return dateCell(v);
+    if (kind[c] === "date" || kind[c] === "dqm") return readDate(v, kind[c] === "dqm") ?? v; // ช่องที่อ่านไม่ได้ checkFile ปฏิเสธไปก่อนแล้ว
     if (kind[c] === "status") return normStatus(v);
-    return kind[c] === "trim" ? trimText(v) : v instanceof Date ? dateCell(v) : v; // วันที่อยู่คอลัมน์ไหนก็เป็น ค.ศ.
+    return kind[c] === "trim" ? trimText(v) : v instanceof Date ? ceDate(v) : v; // วันที่อยู่คอลัมน์ไหนก็เป็น ค.ศ.
   });
 }
 
@@ -131,23 +138,39 @@ export function pickSources(sheets) {
   return { prev, closed, history, wrong: null };
 }
 
-/** ตรวจเฉพาะจุดที่ทำให้ผลผิด: คอลัมน์ที่กติกาใช้ , รหัสว่าง , รหัสซ้ำใน taskList ; ช่องวันที่แปลกไม่ตีกลับ (บอกบนหน้าแทน) */
+/** ตรวจไฟล์ให้ครบทุกข้อในครั้งเดียว: คอลัมน์ที่ขาด , รหัสว่าง , รหัสซ้ำใน taskList , ช่องวันที่ที่ไม่ใช่วันที่ (พี่ปอนด์สั่งปฏิเสธไฟล์ 29/12/2026)
+ *  kind = review completed prev history (history ตรวจวันที่อย่างเดียว) ; issues รวมคอลัมน์กับค่าเดียวกันเป็นรายการเดียว , byRow = ข้อความรายแถวของไฟล์ Error */
 export function checkFile(kind, header, rows, rowNos = null) {
-  const need = kind === "prev" ? [COL.key, COL.assign, COL.status, REASON] : [COL.key, REASON];
+  const need = { prev: [COL.key, COL.assign, COL.status, REASON], history: [] }[kind] || [COL.key, REASON];
   const has = (n) => findCol(header, n) >= 0 || (ALIASES[n] || []).some((a) => findCol(header, a) >= 0);
   const missing = need.filter((n) => !has(n));
-  const errors = [], byRow = new Map();
-  if (!missing.length) {
-    const c = findCol(header, COL.key), first = new Map();
-    rows.forEach((row, i) => {
-      const at = rowNos ? rowNos[i] : i + 2, k = normKey(row[c]);
-      if (k == null) errors.push({ row: at, msg: `${COL.key} ว่าง ต้องมีค่า` });
-      else if (kind !== "prev") { if (first.has(k)) errors.push({ row: at, msg: `${COL.key} ซ้ำกับแถว ${first.get(k)}` }); else first.set(k, at); }
-    });
-  }
-  for (const e of errors) byRow.set(e.row, e.msg);
-  return { missing, errors, byRow };
+  const found = new Map(), byRow = new Map(), first = new Map();
+  const add = (what, col, value, at) => {
+    const k = [what, col, value].join("\u0001");
+    if (!found.has(k)) found.set(k, { what, col, value, rows: [] });
+    found.get(k).rows.push(at);
+    const msg = issueHead({ what, col, value });
+    byRow.set(at, byRow.has(at) ? `${byRow.get(at)}, ${msg}` : msg);
+  };
+  const kc = kind === "history" ? -1 : findCol(header, COL.key);
+  const dates = header.map((h, c) => [h, c, low(h) === low(DQM)]).filter(([h]) => isDateCol(h));
+  rows.forEach((row, i) => {
+    const at = rowNos ? rowNos[i] : i + 2;
+    if (kc >= 0) {
+      const k = normKey(row[kc]);
+      if (k == null) add("blank", COL.key, "", at);
+      else if (kind !== "prev") {
+        if (!first.has(k)) first.set(k, { at, code: showValue(row[kc]), dup: false });
+        else { const f = first.get(k); if (!f.dup) { f.dup = true; add("dup", COL.key, f.code, f.at); } add("dup", COL.key, f.code, at); }
+      }
+    }
+    for (const [h, c, zeroOk] of dates) if (readDate(row[c], zeroOk) === undefined) add("date", h, showValue(row[c]), at);
+  });
+  return { missing, issues: [...found.values()], byRow };
 }
+const issueHead = ({ what, col, value }) => (what === "blank" ? `${col} ว่าง` : what === "dup" ? `${col} ซ้ำ: ${value}` : `${col}: ${value}`);
+const ROW_MAX = 50;
+export const issueText = (x) => `${issueHead(x)} แถว ${x.rows.slice(0, ROW_MAX).join(", ")}${x.rows.length > ROW_MAX ? ` และอีก ${x.rows.length - ROW_MAX} แถว` : ""}`;
 
 /* ── คำนวณ ─────────────────────────────────────────────── */
 function buildHeader(taskHeader) {
@@ -161,7 +184,7 @@ function buildHeader(taskHeader) {
  * (completed closed history ไม่มีได้ ไฟล์ของทีมมีชีตเดียว)
  * คืน draftHeader draftRows (ชีต ReviewCompleted = แถวใน Review วันนี้เท่านั้น) , completedRows (ออกจาก Review แล้วและมีข้อความจริง หัวเดียวกัน) ,
  *     historyHeader historyRows , status รายแถวของ draftRows: new found noassign , toAssign ix today ใช้กับ assign และ override ของ cpakit ได้ตรง ๆ ,
- *     conflicts odd unused review stats balance
+ *     conflicts unused review stats balance
  */
 export function plan({ task, completed = null, prev, closed = null, history = null, today, assignBlank = false, addCompleted = ADD_COMPLETED }) {
   const H = buildHeader(task.header);
@@ -170,11 +193,6 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   const iKey = findCol(H, COL.key), iReason = findCol(H, REASON), iStatus = ix.status;
   const teamIx = TEAM.map(at);
   const no = (t, i) => (t.rowNos ? t.rowNos[i] : i + 2);
-
-  const odd = new Map(); // แยกชนิด year = ปีก่อน 2000 หรือหลัง 2099 , text = ไม่ใช่วันที่ ; ช่องวันที่ที่อ่านเป็นวันที่ไม่ได้หรือปีผิด เฉพาะค่าที่ลงไฟล์ผลจริง
-  const seeOdd = (file, cols, out, rowNo, sheet = null) => { for (const c of cols) if (oddDate(out[c])) { const kind = out[c] instanceof Date ? "year" : "text", k = [file, sheet, H[c], kind].join("|"); if (!odd.has(k)) odd.set(k, { file, ...(sheet ? { sheet } : {}), col: H[c], kind, rows: [] }); odd.get(k).rows.push(rowNo); } };
-  const dateIx = H.map((h, i) => (isDateCol(h) ? i : -1)).filter((i) => i >= 0);
-  const teamDates = dateIx.filter((i) => teamIx.includes(i)), taskDates = dateIx.filter((i) => !teamIx.includes(i));
 
   const taskOf = projector(task.header, H), tKey = findCol(task.header, COL.key);
   const inTask = new Set(task.rows.map((r) => normKey(r[tKey])).filter((k) => k != null));
@@ -199,7 +217,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     seen.add(s);
     if (out[ix.assign] != null) names.set(String(out[ix.assign]), (names.get(String(out[ix.assign])) || 0) + 1);
     if (out[iStatus] != null && !STATUS_CPA.includes(out[iStatus])) oddStatus.set(out[iStatus], (oddStatus.get(out[iStatus]) || 0) + 1);
-    const x = { out, rowNo: no(src, i), sheet: closed ? src.name || null : null, order: src === prev ? i : 1e9 + i, main: src === prev, old: out[iStatus] };
+    const x = { out, rowNo: no(src, i), order: src === prev ? i : 1e9 + i, main: src === prev, old: out[iStatus] };
     if (inTask.has(k)) { if (!byCode.has(k)) byCode.set(k, []); byCode.get(k).push(x); } else left.push({ ...x, k });
   }); }
 
@@ -213,7 +231,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
       if (k == null) return;
       const out = histOf(row), day = dayKey(out[H.length]), was = lastHist.get(k);
       oldHistory.push(out);
-      const x = { out: out.slice(0, H.length), rowNo: no(history, i), sheet: history.name || SHEETS.history, order: i };
+      const x = { out: out.slice(0, H.length), rowNo: no(history, i), order: i };
       if (was && was.day === day) was.list.push(x); else lastHist.set(k, { day, list: [x] }); // แถวเรียงตามเวลาที่ออก
     });
   }
@@ -237,9 +255,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
         out[c] = list.length ? list.reduce((a, b) => (b.first < a.first ? b : a)).v : null;
         if (list.length > 1) conflicts.push({ code: String(out[iKey]).trim(), at: rows.length, col: H[c], values: list.map(({ v, rows: at }) => ({ v, rows: at })), used: out[c] });
       }
-      for (const x of mine) seeOdd("prev", teamDates, x.out, x.rowNo, x.sheet);
-    }
-    seeOdd("review", taskDates, out, no(task, i));
+      }
     out[iStatus] = openStatus(out[iReason], out[iStatus]);
     const kind = !mine ? "new" : out[ix.assign] == null ? "noassign" : "found";
     if (kind === "new" || (kind === "noassign" && assignBlank)) toAssign.push(rows.length);
@@ -251,7 +267,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   const keptSig = new Set(), movedRows = [], completedRows = [];
   let unchecked = 0; // ไม่ได้ใส่ไฟล์ Completed: งานที่เพิ่งออกจาก Review รอบนี้ อาจจบแบบ #Completed with Remark ก็ได้ (ไม่นับของเก่าที่จบไว้แล้ว)
   let nowhere = 0; // ไม่อยู่ทั้งสองไฟล์และยังไม่ใช่ #Completed with Remark น่าจะอยู่ขั้น Head DQM
-  for (const { out, rowNo, sheet, k, main, old } of left) {
+  for (const { out, k, main, old } of left) {
     const c = done.get(k);
     const r = closedStatus({ old: out[iStatus], reason: out[iReason], done: c ? c.row[cReason] : undefined });
     out[iStatus] = r.status; out[iReason] = r.reason;
@@ -260,7 +276,6 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     keptSig.add(s);
     if (!completed && main && old !== DONE && r.status !== CWR) unchecked++;
     if (completed && !c && r.status !== CWR) nowhere++;
-    seeOdd("prev", dateIx, out, rowNo, sheet);
     if (closedSheet({ keep: r.keep, known: !!completed, found: !!c }) === "completed") completedRows.push(out); else movedRows.push(out);
   }
 
@@ -287,7 +302,6 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     } else if (addCompleted === "all" || (addCompleted === "cwr" && kind === "cwr")) {
       const out = doneOf(row);
       out[iStatus] = real(kind) ? CWR : NONE;
-      seeOdd("completed", taskDates, out, no(completed, i));
       completedRows.push(out); added++;
     } else { notAdded++; if (kind === "text") review.push(String(row[cKey]).trim()); }
   }
@@ -317,7 +331,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   const count = (s) => status.filter((x) => x === s).length;
   return {
     draftHeader: H, draftRows: rows, completedRows, balance, status, toAssign, ix, today, historyHeader: HH, historyRows, conflicts, unused, review,
-    odd: [...odd.values()].map((x) => ({ ...x, rows: x.rows.sort((a, b) => a - b) })).sort((a, b) => a.file.localeCompare(b.file) || findCol(H, a.col) - findCol(H, b.col)), oddStatus: [...oddStatus],
+    oddStatus: [...oddStatus],
     names: [...names].map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th")),
     stats: { task: task.rows.length, new: count("new"), found: count("found"), noassign: count("noassign"), completed: completedRows.length,
       moved: movedRows.length, added, notAdded, nowhere, unchecked, returned, dup, dupHistory, merged },
@@ -388,6 +402,7 @@ const HELP = {
   [COL.key]: ["Yes", "Text", "ABC0001-2026-C001-001"],
   [COL.assign]: ["No", "Text", "Name"],
   [REASON]: ["No", "Text, the web copies it from taskList. Name and date without any text counts as no reason", null],
+  [DQM]: ["No", `${DATE_T} or 0`, "02/12/2026"],
   [COL.status]: ["No", `List (${STATUS_CPA.join(", ")}). The web fills it. Choose ${REAPP} by hand and the web keeps it`, REAPP],
   [COL.submit]: ["No", `${DATE_T}, filled by hand`, "03/12/2026"],
   [COL.mail]: ["No", `${DATE_T}, filled by hand`, "03/12/2026"],

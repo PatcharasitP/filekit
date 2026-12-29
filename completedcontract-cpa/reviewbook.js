@@ -12,7 +12,9 @@ const widths = (header, rows) => header.map((h, c) => {
   return Math.min(46, Math.max(9, n + 2));
 });
 /* ห้ามแก้ข้อความของคนใช้: XML ตัด \r ทิ้งเอง และ Excel อ่าน _x000D_ เป็นอักขระพิเศษ จึงเขียนเป็นรหัสหนีของ Excel ให้อ่านกลับได้ตรงทุกตัวอักษร */
-const rawText = (r) => (r.some((v) => typeof v === "string" && (v.includes("\r") || v.includes("_x"))) ? r.map((v) => (typeof v === "string" ? v.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_").replace(/\r/g, "_x000D_") : v)) : r);
+const UNSAFE = new Date(1900, 2, 1); // วันที่ก่อนนี้ตัวเขียนไฟล์เขียนเป็นเลขวันไม่ได้ เขียนเป็นข้อความที่ตาเห็น
+const rawCell = (v) => (typeof v === "string" ? v.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_").replace(/\r/g, "_x000D_") : v instanceof Date && v < UNSAFE ? K.showValue(v) : v);
+const rawText = (r) => (r.some((v) => (typeof v === "string" && (v.includes("\r") || v.includes("_x"))) || (v instanceof Date && v < UNSAFE)) ? r.map(rawCell) : r);
 function dataSheet(name, header, rows, dropdown) {
   const sh = { name, header, rows: rows.map(rawText), cols: widths(header, rows), blankSpaces: true, autofilter: true, headStyles: header.map(tone) };
   if (dropdown) {
@@ -44,15 +46,17 @@ function book(H, rows, completedRows, HH, historyRows) {
 
 export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, p.completedRows, p.historyHeader, p.historyRows), { onProgress });
 export const buildTemplate = () => writeWorkbook(book(K.TEMPLATE_HEAD, [], [], [...K.TEMPLATE_HEAD, COL.moved, COL.round], []));
-/** ไฟล์ Error = แถวเดิมที่เลขแถวเดิม ต่อด้วยคอลัมน์ ERROR */
-export function buildErrors({ header, rows, rowNos }, check) {
-  const H = [...header, "ERROR"], out = [], err = new Map();
-  rows.forEach((row, i) => {
-    const at = rowNos[i] - 2, msg = check.byRow.get(rowNos[i]);
-    while (out.length < at) out.push([]);
-    out[at] = [...row, msg ? `Row ${rowNos[i]}: ${msg}` : null];
-    if (msg) err.set(at, header.length);
+/** ไฟล์ Error = ทุกชีตที่อ่านจากไฟล์นั้น แถวเดิมที่เลขแถวเดิม ต่อด้วยคอลัมน์ ERROR ; ต้องครบทุกชีต แก้แล้วใส่กลับข้อมูลชีตอื่นจะได้ไม่หาย */
+export function buildErrors(sheets) {
+  const out = sheets.map(({ name, header, rows, rowNos, check }) => {
+    const H = [...header, "ERROR"], lines = [], err = new Map();
+    rows.forEach((row, i) => {
+      const at = rowNos[i] - 2, msg = check.byRow.get(rowNos[i]);
+      while (lines.length < at) lines.push([]);
+      lines[at] = rawText([...row, msg ? `Row ${rowNos[i]}: ${msg}` : null]);
+      if (msg) err.set(at, header.length);
+    });
+    return { name, header: H, rows: lines, cols: [...widths(header, rows), 60], headStyles: H.map((h) => (h === "ERROR" ? XS.need : tone(h))), errCells: err, autofilter: true };
   });
-  return writeWorkbook([{ name: "Data", header: H, rows: out.map(rawText), cols: [...widths(header, rows), 60], headStyles: H.map((h) => (h === "ERROR" ? XS.need : tone(h))), errCells: err, autofilter: true },
-    { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(header), cols: HELP_COLS }]);
+  return writeWorkbook([...out, { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(sheets[0].header), cols: HELP_COLS }]);
 }

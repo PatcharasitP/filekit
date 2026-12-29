@@ -19,9 +19,6 @@ export const COL = { key: "Contract Code", assign: "Assign", reason: REASON, sta
 export const CWR = "#Completed with Remark", DONE = "Done", REAPP = "Re-Approved", REMARK = "Remark"; // ว่าง = ยังไม่ทำ แบบหน้า Draft (พี่ปอนด์ 30/12/2026 เลิกใช้ No Rejected Reason)
 export const STATUS_CPA = [CWR, DONE, REAPP, REMARK];
 export const SHEETS = { main: "ReviewCompleted", sumMain: "SummaryReviewCompleted", completed: "Completed", sumCompleted: "SummaryCompleted", history: "History", sumHistory: "SummaryHistory", help: "How to fill" };
-/* งานใน Completed ที่ไม่มีในไฟล์รอบก่อนและไม่อยู่ใน Review ดึงเข้าแบบไหน สลับที่นี่ที่เดียว
-   "cwr" = เฉพาะที่มีคำ completed with remark , "none" = ไม่ดึง , "all" = ดึงทุกแถว */
-export const ADD_COMPLETED = "cwr";
 
 // ชื่อเก่าในไฟล์ของทีม
 const OLD_STATUS = { "ค้าง remark": REMARK, "re-app.": REAPP };
@@ -189,9 +186,9 @@ function buildHeader(taskHeader) {
  * (completed closed history ไม่มีได้ ไฟล์ของทีมมีชีตเดียว)
  * คืน draftHeader draftRows (ชีต ReviewCompleted = แถวใน Review วันนี้เท่านั้น) , completedRows (จบแล้วตาม isFinal หัวเดียวกัน) ,
  *     historyHeader historyRows (ออกจาก Review แล้วแต่ยังไม่จบ กับบันทึกของงานที่กลับเข้า Review) , status รายแถวของ draftRows: new found noassign , toAssign ix today ใช้กับ assign และ override ของ cpakit ได้ตรง ๆ ,
- *     conflicts unused review stats balance
+ *     conflicts unused stats balance
  */
-export function plan({ task, completed = null, prev, closed = null, history = null, today, assignBlank = false, addCompleted = ADD_COMPLETED }) {
+export function plan({ task, completed = null, prev, closed = null, history = null, today, assignBlank = false }) {
   const H = buildHeader(task.header);
   const at = (n) => H.indexOf(n);
   const ix = { assign: at(COL.assign), dateAssign: at(COL.dateAssign), status: at(COL.status) };
@@ -303,17 +300,15 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     }
   }
 
-  /* งานใน taskList Completed ที่ไม่เคยอยู่ในไฟล์ของเรา */
+  /* งานใน taskList Completed ที่ไม่เคยอยู่ในไฟล์ของเรา ดึงเฉพาะที่มีข้อความจริง แม้ไม่มีคำ completed with remark (พี่ปอนด์ 30/12/2026)
+     ว่าง หรือมีแต่ (วันเวลา, ชื่อ) มีขีดนำหน้าหรือไม่ก็ตาม คือจบแล้ว ไม่ใช่งาน */
   let added = 0, notAdded = 0;
-  const review = []; // มีข้อความจริงแต่ไม่มีคำ completed with remark ไม่ดึงเข้า โชว์รหัสให้คนดู
   for (const [k, { row }] of done) {
     if (inTask.has(k) || prevCodes.has(k) || lastHist.has(k)) continue;
-    const kind = reasonKind(row[cReason]);
-    if (addCompleted === "all" || (addCompleted === "cwr" && kind === "cwr")) {
-      const out = doneOf(row);
-      out[iStatus] = real(kind) ? CWR : null;
-      completedRows.push(out); added++;
-    } else { notAdded++; if (kind === "text") review.push(String(row[cKey]).trim()); }
+    if (!real(reasonKind(row[cReason]))) { notAdded++; continue; }
+    const out = doneOf(row);
+    out[iStatus] = CWR;
+    completedRows.push(out); added++;
   }
 
   /* History: แถวเดิมของรหัสที่ยังไม่จบ แล้วแถวใหม่ต่อท้ายพร้อมวันย้าย ; ซ้ำทุกช่องเหลือแถวเดียว ; รอบ = ลำดับวันที่ย้ายออกของรหัสนั้น (แบบหน้า Draft) */
@@ -346,9 +341,10 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     if (into !== out) throw new Error(`จำนวนแถวไม่สมดุล ${what} ${into} แถว แต่นับปลายทางได้ ${out} แถว แจ้งคนดูแลหน้าเว็บ`);
   const count = (s) => status.filter((x) => x === s).length;
   return {
-    draftHeader: H, draftRows: rows, completedRows, balance, status, toAssign, ix, today, historyHeader: HH, historyRows, conflicts, unused, review,
+    draftHeader: H, draftRows: rows, completedRows, balance, status, toAssign, ix, today, historyHeader: HH, historyRows, conflicts, unused,
     oddStatus: [...oddStatus],
     names: [...names].map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th")),
+    doneAt: completed ? new Map([...done].filter(([, { row }]) => real(reasonKind(row[cReason]))).map(([k, { row }]) => [k, row[findCol(completed.header, SUBMIT_IN)] ?? null])) : null, // งานใน taskList (Completed) วันนี้ กับวันที่เข้า Review
     stats: { task: task.rows.length, new: count("new"), found: count("found"), noassign: count("noassign"), completed: completedRows.length,
       moved: movedRows.length, added, notAdded, returned, dup, dupHistory, merged },
   };
@@ -356,64 +352,52 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
 
 /* ── ตัวเลขสรุป ─────────────────────────────────────────── */
 /** ตัวเลขชุดเดียวของการ์ด ตารางรายคน และรูป: open = ชีต ReviewCompleted , closed = ชีต Completed ; names = ชื่อที่ต้องขึ้นแม้ไม่มีงาน */
-export function report(p, rows, names = []) {
-  const { ix } = p;
-  const open = { total: 0, new: 0, old: 0, done: 0, pending: 0, [REMARK]: 0, [DONE]: 0, [REAPP]: 0 }; // แบบหน้า Draft: ทำแล้ว = มีผลตรวจ , ยังไม่ทำ = Status CPA ว่าง
-  const closed = { total: 0, new: p.stats.added, old: 0, done: 0, pending: 0 }; // ใหม่ = ไม่เคยอยู่ในไฟล์รอบก่อน , ยังไม่ทำ = #Completed with Remark ยังต้องตามแก้
-  const per = new Map(), cIn = findCol(p.draftHeader, SUBMIT_IN); // งานรายคนนับเฉพาะชีต ReviewCompleted แบบหน้า Draft
-  const person = (name) => { if (!per.has(name)) per.set(name, { name, new: 0, open: 0, done: 0, pending: 0, byDay: new Map() }); return per.get(name); };
-  [...rows, ...p.completedRows].forEach((r, i) => {
-    const out = i >= rows.length, g = out ? closed : open, st = r[ix.status];
-    g.total++;
-    const box = isBlank(st) || (out && st === CWR) ? "pending" : "done";
-    g[box]++;
-    if (!out) { if (box === "done") g[st] = (g[st] || 0) + 1; g[p.status[i] === "new" ? "new" : "old"]++; }
-    if (out || isBlank(r[ix.assign])) return;
-    const o = person(String(r[ix.assign]).trim());
-    o.open++;
-    o[box]++;
-    if (p.status[i] === "new") o.new++;
-    if (box === "pending") { // วันที่เข้า Review ของงานที่ยังไม่ทำ (พี่ปอนด์ 30/12/2026)
-      const v = cIn >= 0 ? r[cIn] : null, day = v instanceof Date && !Number.isNaN(v.getTime()) ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : null;
-      const k = day ? day.getTime() : Infinity, x = o.byDay.get(k) || { day, n: 0 };
-      x.n++; o.byDay.set(k, x);
-    }
-  });
-  closed.old = closed.total - closed.new;
-  for (const n of names) if (!isBlank(n)) person(String(n).trim());
-  for (const o of per.values()) { o.days = [...o.byDay].sort((a, b) => a[0] - b[0]).map(([, x]) => x); delete o.byDay; }
-  return { date: p.today, open, closed, file: { moved: p.stats.moved, history: p.historyRows.length },
-    people: [...per.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, "th")) };
+/* งานรายคน: คนละแถว วันที่เฉพาะงานที่ยังไม่ทำ เก่าก่อน ; month = รวมเป็นรายเดือน ใช้กับ Completed ที่ย้อนหลังหลายวัน */
+export const NO_NAME = "(ไม่มีชื่อ)";
+function roster(month) {
+  const per = new Map();
+  const person = (name) => { if (!per.has(name)) per.set(name, { name, new: 0, open: 0, done: 0, pending: 0, by: new Map() }); return per.get(name); };
+  const add = (name, fresh, left, at) => {
+    const o = person(name);
+    o.open++; if (fresh) o.new++;
+    o[left ? "pending" : "done"]++;
+    if (!left) return;
+    const day = at instanceof Date && !Number.isNaN(at.getTime()) ? new Date(at.getFullYear(), at.getMonth(), month ? 1 : at.getDate()) : null;
+    const k = day ? day.getTime() : Infinity, x = o.by.get(k) || { day, n: 0 };
+    x.n++; o.by.set(k, x);
+  };
+  const list = () => [...per.values()].map(({ by, ...o }) => ({ ...o, days: [...by].sort((a, b) => a[0] - b[0]).map(([, x]) => x) }))
+    .sort((a, b) => (a.name === NO_NAME) - (b.name === NO_NAME) || b.open - a.open || a.name.localeCompare(b.name, "th"));
+  return { person, add, list };
 }
 
-export const GRAND = "Grand Total", BLANK = "(blank)";
-/** ค่าที่เขียนไว้ล่วงหน้าใต้ PivotTable (โปรแกรมที่ไม่คำนวณ Pivot ก็เห็นตัวเลข) แกนแถว 2 ชั้น คอลัมน์ Status CPA นับแถว */
-export function crosstab(header, rows, [outer, inner]) {
-  const a = findCol(header, outer), b = findCol(header, inner), s = findCol(header, COL.status);
-  const day = (v) => (v instanceof Date ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : v);
-  const seen = new Set(rows.map((r) => (isBlank(r[s]) ? BLANK : r[s])));
-  const cols = [...STATUS_CPA, ...[...seen].filter((x) => x !== BLANK && !STATUS_CPA.includes(x)), ...(seen.has(BLANK) ? [BLANK] : [])].filter((x) => seen.has(x));
-  const node = (v) => ({ v, n: new Map(), kids: new Map() });
-  const root = node(null);
-  const hit = (nd, st) => nd.n.set(st, (nd.n.get(st) || 0) + 1);
-  const child = (nd, v) => { const k = sig(v); if (!nd.kids.has(k)) nd.kids.set(k, node(v)); return nd.kids.get(k); };
-  for (const r of rows) {
-    const st = isBlank(r[s]) ? BLANK : r[s];
-    const x = child(root, isBlank(r[a]) ? null : day(r[a])), y = child(x, isBlank(r[b]) ? null : day(r[b]));
-    hit(root, st); hit(x, st); hit(y, st);
+export function report(p, rows, names = []) {
+  const { ix } = p, iKey = findCol(p.draftHeader, COL.key), iIn = findCol(p.draftHeader, SUBMIT_IN);
+  // การ์ดแถวแรก แบบหน้า Draft: ทำแล้ว = Status CPA มีค่า , ยังไม่ทำ = ว่าง
+  const open = { total: rows.length, new: 0, old: 0, done: 0, pending: 0, [REMARK]: 0, [DONE]: 0, [REAPP]: 0 }, team = roster(false);
+  rows.forEach((r, i) => {
+    const st = r[ix.status], left = isBlank(st), fresh = p.status[i] === "new";
+    open[left ? "pending" : "done"]++;
+    if (!left) open[st] = (open[st] || 0) + 1;
+    open[fresh ? "new" : "old"]++;
+    if (!isBlank(r[ix.assign])) team.add(String(r[ix.assign]).trim(), fresh, left, r[iIn]);
+  });
+  for (const n of names) if (!isBlank(n)) team.person(String(n).trim());
+  /* การ์ดแถวสอง: เฉพาะงานที่ Rejected Reason มีข้อความจริงในไฟล์ taskList (Completed) วันนี้ (พี่ปอนด์ 30/12/2026) ที่เหลือในไฟล์คือเสร็จแล้ว ไม่ใช่งาน
+     ไม่ใส่ไฟล์ = ไม่มีแถวนี้ ; รหัสเดียวหลายแถวนับเป็นหนึ่ง ชื่อเอาแถวบนสุด ; วันที่ใช้ของ SMT เพราะไฟล์ทีมเว้นว่างเกือบหมด */
+  let closed = null, closedPeople = [];
+  if (p.doneAt) {
+    const jobs = new Map(), firstNew = p.completedRows.length - p.stats.added, crew = roster(true);
+    p.completedRows.forEach((r, i) => {
+      const k = normKey(r[iKey]), left = r[ix.status] === CWR, x = jobs.get(k);
+      if (!p.doneAt.has(k)) return;
+      if (x) { x.left ||= left; x.name ??= isBlank(r[ix.assign]) ? null : String(r[ix.assign]).trim(); } else jobs.set(k, { left, fresh: i >= firstNew, name: isBlank(r[ix.assign]) ? null : String(r[ix.assign]).trim() });
+    });
+    closed = { total: jobs.size, new: 0, old: 0, done: 0, pending: 0 };
+    for (const [k, x] of jobs) { closed[x.fresh ? "new" : "old"]++; closed[x.left ? "pending" : "done"]++; crew.add(x.name ?? NO_NAME, x.fresh, x.left, p.doneAt.get(k)); }
+    closedPeople = crew.list();
   }
-  const rank = (v) => (v instanceof Date ? 0 : v == null ? 2 : 1);
-  const sorted = (nd) => [...nd.kids.values()].sort((x, y) => rank(x.v) - rank(y.v) || (x.v instanceof Date ? x.v - y.v : String(x.v ?? "").localeCompare(String(y.v ?? ""), "th")));
-  const line = (label, nd) => [label, ...cols.map((c) => nd.n.get(c) ?? null), [...nd.n.values()].reduce((q, w) => q + w, 0)];
-  const out = [], bold = [];
-  for (const x of sorted(root)) {
-    bold.push(out.length);
-    out.push(line(x.v ?? BLANK, x));
-    for (const y of sorted(x)) out.push(line(y.v ?? BLANK, y));
-  }
-  bold.push(out.length);
-  out.push(line(GRAND, root));
-  return { cols, rows: out, bold };
+  return { date: p.today, open, closed, closedPeople, file: { moved: p.stats.moved, history: p.historyRows.length }, people: team.list() };
 }
 
 export const outName = (d) => `completedContract ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;

@@ -1,9 +1,10 @@
 // เนื้อไฟล์ผลของหน้า CPA Completed Contract : 7 ชีต Template และไฟล์ Error ไม่แตะ DOM node เรียกตรงได้
 import * as K from "./reviewkit.js";
 import { pivotXml, tableOk } from "../draftcontract-cpa/pivot.js";
+import { tally, PENDING_HEAD, DONE_HEAD } from "../draftcontract-cpa/cpakit.js";
 import { writeWorkbook, S as XS, DATE_FMT_ID } from "../src/xlsxstream.js";
 
-const { COL, SHEETS, STATUS_CPA, SUBMIT_IN } = K;
+const { COL, CWR, SHEETS, STATUS_CPA, SUBMIT_IN } = K;
 const HELP_HEAD = ["Column", "Required", "Type", "Example"], HELP_COLS = [48, 10, 60, 26];
 const tone = (h) => (h === COL.key ? XS.need : XS.opt);
 const widths = (header, rows) => header.map((h, c) => {
@@ -24,25 +25,30 @@ function dataSheet(name, header, rows, dropdown) {
   }
   return sh;
 }
-/* ชีตสรุปเป็น PivotTable จริง คอลัมน์ Status CPA นับ Contract Code ; ค่าที่เขียนไว้ก่อนใช้ในโปรแกรมที่ไม่คำนวณ Pivot , Excel คำนวณทับเองตอนเปิด */
-const DATA_NAME = "จำนวนสัญญา";
-function pivotSheet(name, src, tname, rowCols, no) {
-  const H = src.header, at = rowCols.map((c) => H.indexOf(c)), x = K.crosstab(H, src.rows, rowCols), caption = rowCols.join(" / ");
-  const sh = { name, header: [DATA_NAME, COL.status], rows: [[caption, ...x.cols, K.GRAND], ...x.rows], cols: [44, ...x.cols.map((c) => Math.max(12, c.length + 4)), 14], boldRows: [0, ...x.bold.map((i) => i + 1)] };
-  while (sh.header.length < x.cols.length + 2) sh.header.push(null);
-  if (at.some((i) => i < 0)) return sh;
+/* ชีต Summary แบบเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026): PivotTable จริง ตัวกรอง Status CPA แถว Assign แล้ววันที่ นับ Contract Code
+   pick = blank ยังไม่ทำใน Review , cwr ยังต้องตามแก้ใน Completed , filled ทำแล้วใน History ; ค่าที่เขียนไว้ก่อนใช้ในโปรแกรมที่ไม่คำนวณ Pivot , Excel คำนวณทับเองตอนเปิด */
+const PICK = {
+  blank: { keep: (k) => k === null, shown: "(blank)", name: PENDING_HEAD },
+  cwr: { keep: (k) => k === CWR, shown: CWR, name: `ยังไม่ทำ (${CWR})`, newItems: false },
+  filled: { keep: (k) => k !== null, shown: "(Multiple Items)", name: DONE_HEAD },
+};
+function summarySheet(name, src, tname, dateName, pick, no) {
+  const { keep, shown, name: dataName, newItems } = PICK[pick], H = src.header, d = H.indexOf(dateName), st = H.indexOf(COL.status);
+  const sm = tally(H, pick === "cwr" ? src.rows.filter((r) => keep(r[st])) : src.rows, dateName, pick !== "blank", `ไม่พบคอลัมน์ ${dateName}`);
+  const head = [`Assign / ${dateName === SUBMIT_IN ? "Submit Date to ReviewCompleted" : dateName}`, dataName];
   const table = tableOk(H);
   if (table) src.table = { name: tname };
-  sh.pivot = pivotXml({ header: H, rows: src.rows, source: table ? { table: tname } : { ref: `A1:${colName(H.length - 1)}${src.rows.length + 1}`, sheet: src.name }, rowCols: at, dateCols: new Set(at.filter((i) => H[i] !== COL.assign)),
-    colCol: H.indexOf(COL.status), colSeed: STATUS_CPA, width: x.cols.length + 2, dataCol: H.indexOf(COL.key), dataName: DATA_NAME, rowCaption: caption, lines: sh.rows.length + 1, dateFmt: DATE_FMT_ID, name: "Pivot" + name, cacheId: no, at: "A1" });
-  return sh;
+  return { name, header: [COL.status, shown], rows: [[], head, ...sm.rows], cols: [44, 28],
+    pivot: pivotXml({ header: H, rows: src.rows, source: table ? { table: tname } : { ref: `A1:${colName(H.length - 1)}${src.rows.length + 1}`, sheet: src.name }, rowCols: [H.indexOf(COL.assign), d], dateCols: new Set([d]),
+      page: { col: st, keep, newItems, seed: STATUS_CPA }, dataCol: H.indexOf(COL.key), dataName, rowCaption: head[0], lines: 1 + sm.rows.length, dateFmt: DATE_FMT_ID, name: "Pivot" + name, cacheId: no }) };
 }
 const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 function book(H, rows, completedRows, HH, historyRows) {
   const main = dataSheet(SHEETS.main, H, rows, true), done = dataSheet(SHEETS.completed, H, completedRows, true), hist = dataSheet(SHEETS.history, HH, historyRows, false);
-  const sum1 = pivotSheet(SHEETS.sumMain, main, "tblReviewCompleted", [COL.assign, SUBMIT_IN], 1), sum2 = pivotSheet(SHEETS.sumCompleted, done, "tblCompleted", [COL.assign, SUBMIT_IN], 2), sum3 = pivotSheet(SHEETS.sumHistory, hist, "tblHistory", [COL.submit, COL.assign], 3);
-  return [main, sum1, done, sum2, hist, sum3, { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(HH), cols: HELP_COLS }];
+  return [main, summarySheet(SHEETS.sumMain, main, "tblReviewCompleted", SUBMIT_IN, "blank", 1), done, summarySheet(SHEETS.sumCompleted, done, "tblCompleted", SUBMIT_IN, "cwr", 2),
+    hist, summarySheet(SHEETS.sumHistory, hist, "tblHistory", COL.submit, "filled", 3), { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(HH), cols: HELP_COLS }];
 }
+export const summaries = (...a) => book(...a).filter((s) => s.pivot);
 
 export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, p.completedRows, p.historyHeader, p.historyRows), { onProgress, theme: true });
 export const buildTemplate = () => writeWorkbook(book(K.TEMPLATE_HEAD, [], [], [...K.TEMPLATE_HEAD, COL.moved, COL.round], []), { theme: true });

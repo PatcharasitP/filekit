@@ -226,38 +226,43 @@ function refresh() {
 const CARDS = [["total", "แถวใน taskList (Waiting Review Completed)", ""], ["new", "งานใหม่", "new"], ["old", "งานเก่า", ""], ["done", "ทำแล้ว", "ok"], ["pending", "งานที่ยังไม่ทำ", "warn"]]; // ชุดเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026)
 const splitLabel = (l) => l.split(/ (?=\()/); // วงเล็บขึ้นบรรทัดใหม่ทั้งก้อน
 const cardLabel = (l) => (l.includes(" (") ? el("span", {}, ...splitLabel(l).flatMap((s, i) => [i ? " " : null, el("span", { class: "part" }, s)]).filter(Boolean)) : l);
-const DONE_CARDS = [["total", "แถวใน Completed", ""], ...CARDS.slice(1)];
+const DONE_CARDS = [["total", "แถวใน taskList (Completed)", ""], ...CARDS.slice(1)];
 const report = () => K.report(S.p, S.res ? S.res.rows : S.p.draftRows, people());
 
 function renderSummary() {
   const rep = report();
   const chip = (cls, n, l) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l));
   $("#chips").replaceChildren(...[
-    ...[["งาน", CARDS, rep.open], ["งานใน Completed", DONE_CARDS, rep.closed]].map(([h, list, n]) => el("div", { class: "group" }, el("div", { class: "gl" }, h), el("div", { class: "chips" }, ...list.map(([k, l, cls]) => chip(cls, n[k], cardLabel(l)))))),
+    ...[["งาน", CARDS, rep.open], ["งาน #Completed with Remark", DONE_CARDS, rep.closed]].filter((x) => x[2]).map(([h, list, n]) => el("div", { class: "group" }, el("div", { class: "gl" }, h), el("div", { class: "chips" }, ...list.map(([k, l, cls]) => chip(cls, n[k], cardLabel(l)))))),
     el("div", { class: "group solo" }, el("div", { class: "gl" }, "ประวัติ"), el("div", { class: "chips" },
       chip("", rep.file.history, "แถวใน History"))),
-    perTable(rep)].filter(Boolean));
+    ...TABLES.map((T) => perTable(T, rep))].filter(Boolean));
   $("#unused").hidden = !S.p.unused.length;
   $("#unused").textContent = S.p.unused.length ? `คอลัมน์ที่ไม่ได้ใช้: ${S.p.unused.join(", ")}` : "";
 }
 
 // ตารางเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026) วันเก่าก่อน เกินที่โชว์กดปุ่ม +N วัน จำคนที่กางไว้ใน S.dayAll
-const PER = [["new", "งานใหม่", "new"], ["open", "งานทั้งหมด", ""], ["pending", "ยังไม่ทำ", "warn"]], DAY_HEAD = "วันที่เข้า ReviewCompleted";
-const dayText = (x) => (x.day ? dmy(x.day) : `ไม่มี${DAY_HEAD}`);
+// ตารางเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026) วันเก่าก่อน เกินที่โชว์กดปุ่ม +N จำคนที่กางไว้ใน S.dayAll ; Completed งานย้อนหลังหลายวันจึงรวมเป็นรายเดือน
+const PER = [["new", "งานใหม่", "new"], ["open", "งานทั้งหมด", ""], ["pending", "ยังไม่ทำ", "warn"]], NO_DAY = "ไม่มีวันที่เข้า ReviewCompleted";
+const TABLES = [
+  { id: "perBox", title: "งานรายคน", list: (rep) => rep.people, head: "วันที่เข้า ReviewCompleted", unit: "วัน", text: (x) => (x.day ? dmy(x.day) : NO_DAY) },
+  { id: "perDone", title: "งานรายคน #Completed with Remark", list: (rep) => rep.closedPeople, head: "เดือนที่เข้า ReviewCompleted", unit: "เดือน", text: (x) => (x.day ? dmy(x.day).slice(3) : NO_DAY) },
+];
 const dayMax = () => (innerWidth >= 1100 ? 6 : 3);
-function dayCell(o) {
-  const all = (S.dayAll ||= new Set()), max = dayMax(), open = all.has(o.name);
-  const more = o.days.length > max ? el("button", { type: "button", class: "dmore", "aria-expanded": String(open), onclick: () => { if (open) all.delete(o.name); else all.add(o.name); renderSummary(); } }, open ? "ย่อ" : `+${fmt(o.days.length - max)} วัน`) : null;
-  const chips = (open ? o.days : o.days.slice(0, max)).map((x) => el("span", { class: "dchip" }, dayText(x), " ", el("b", {}, `${fmt(x.n)} งาน`)));
+function dayCell(T, o) {
+  const all = (S.dayAll ||= new Set()), key = `${T.id} ${o.name}`, max = dayMax(), open = all.has(key);
+  const more = o.days.length > max ? el("button", { type: "button", class: "dmore", "aria-expanded": String(open), onclick: () => { if (open) all.delete(key); else all.add(key); renderSummary(); } }, open ? "ย่อ" : `+${fmt(o.days.length - max)} ${T.unit}`) : null;
+  const chips = (open ? o.days : o.days.slice(0, max)).map((x) => el("span", { class: "dchip" }, T.text(x), " ", el("b", {}, `${fmt(x.n)} งาน`)));
   return el("td", { class: "days" }, ...[...chips, more].filter(Boolean).flatMap((n, i) => (i ? [" ", n] : [n])));
 }
-function perTable(rep) {
-  if (!rep.people.length) return null;
-  return el("div", { class: "group" }, el("details", { class: "per", id: "perBox", open: !!S.open.per, ontoggle: (e) => { S.open.per = e.currentTarget.open; } },
-    el("summary", {}, el("span", { class: "gl" }, "งานรายคน"), el("span", { class: "cnt" }, ` ${fmt(rep.people.length)} คน`)),
+function perTable(T, rep) {
+  const list = T.list(rep);
+  if (!list.length) return null;
+  return el("div", { class: "group" }, el("details", { class: "per", id: T.id, open: !!S.open[T.id], ontoggle: (e) => { S.open[T.id] = e.currentTarget.open; } },
+    el("summary", {}, el("span", { class: "gl" }, T.title), el("span", { class: "cnt" }, ` ${fmt(list.filter((o) => o.name !== K.NO_NAME).length)} คน`)),
     el("div", { class: "wrap" }, el("table", { class: "tbl per" },
-      el("thead", {}, el("tr", {}, el("th", {}, "ชื่อ"), ...PER.map(([, h]) => el("th", { class: "num" }, h)), el("th", { class: "days" }, DAY_HEAD))),
-      el("tbody", {}, ...rep.people.map((o) => el("tr", {}, el("td", {}, o.name), ...PER.map(([k, , cls]) => el("td", { class: "num" + (o[k] && cls ? " " + cls : "") }, fmt(o[k]))), dayCell(o))))))));
+      el("thead", {}, el("tr", {}, el("th", {}, "ชื่อ"), ...PER.map(([, h]) => el("th", { class: "num" }, h)), el("th", { class: "days" }, T.head))),
+      el("tbody", {}, ...list.map((o) => el("tr", {}, el("td", {}, o.name), ...PER.map(([k, , cls]) => el("td", { class: "num" + (o[k] && cls ? " " + cls : "") }, fmt(o[k]))), dayCell(T, o))))))));
 }
 
 function renderPeople() {
@@ -376,12 +381,16 @@ async function drawDay(rep) {
   // ป้ายวันที่ตัดบรรทัดจนครบทุกวัน (รูปกดไม่ได้) จัดก่อนวาดเพราะต้องรู้ความสูงรูป แบบหน้า Draft
   const DX = P + IN * 0.56, DW = W - P - 16 - DX, CH = 26, CG = 6, mg = document.createElement("canvas").getContext("2d");
   const wide = (s, w) => { mg.font = `${w} 13px ${FONT}`; return mg.measureText(s).width; };
-  const lay = rep.people.map((o) => {
-    let cx = 0, ln = 0;
-    const at = o.days.map((x) => { const lead = dayText(x) + " ", n = `${fmt(x.n)} งาน`, lw = wide(lead, 400), w = lw + wide(n, 700) + 20; if (cx && cx + w > DW) { cx = 0; ln++; } const q = { lead, n, lw, w, cx, ln }; cx += w + CG; return q; });
-    return { at, h: Math.max(ROW, (ln + 1) * (CH + CG) + 14 - CG) };
+  const tables = TABLES.map((T) => ({ T, list: T.list(rep) })).filter((x) => x.list.length).map(({ T, list }) => {
+    const lay = list.map((o) => {
+      let cx = 0, ln = 0;
+      const at = o.days.map((x) => { const lead = T.text(x) + " ", n = `${fmt(x.n)} งาน`, lw = wide(lead, 400), w = lw + wide(n, 700) + 20; if (cx && cx + w > DW) { cx = 0; ln++; } const q = { lead, n, lw, w, cx, ln }; cx += w + CG; return q; });
+      return { at, h: Math.max(ROW, (ln + 1) * (CH + CG) + 14 - CG) };
+    });
+    return { T, list, lay, h: ROW + lay.reduce((a, l) => a + l.h, 0) };
   });
-  const TH = ROW + lay.reduce((a, l) => a + l.h, 0), H = 96 + 2 * 108 + 56 + 64 + TH + 64;
+  const sets = [[CARDS, rep.open], [DONE_CARDS, rep.closed]].filter((x) => x[1]);
+  const H = 96 + sets.length * 108 + 56 + tables.reduce((a, x) => a + x.h + 60, 0) + 68;
   const cv = document.createElement("canvas");
   cv.width = W * 2; cv.height = H * 2;
   const g = cv.getContext("2d");
@@ -392,7 +401,7 @@ async function drawDay(rep) {
   text(g, `สรุปวันที่ ${dmy(rep.date)}`, W - P, 68, { size: 18, weight: 600, color: C.muted, align: "right" });
   let y = 96;
   const gap = 12, cw = (IN - gap * 4) / 5;
-  for (const [list, n] of [[CARDS, rep.open], [DONE_CARDS, rep.closed]]) {
+  for (const [list, n] of sets) {
     list.forEach(([k, l, cls], i) => {
       const x = P + i * (cw + gap), warn = cls === "warn";
       rect(g, x, y, cw, 92, 12, warn ? C.redSoft : C.soft, warn ? C.redLine : C.line);
@@ -407,28 +416,31 @@ async function drawDay(rep) {
   text(g, "แถวใน History", P + 16, y + 29, { size: 16, color: C.muted });
   text(g, fmt(rep.file.history), W - P - 16, y + 30, { size: 20, weight: 700, align: "right" });
   y += 56;
-  y += 28;
-  text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
-  y += 16;
   const right = [0.28, 0.41, 0.52].map((x) => P + IN * x);
-  rect(g, P, y, IN, TH, 12, null, C.line);
-  g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
-  text(g, "ชื่อ", P + 16, y + 26, { size: 14, weight: 600, color: C.muted });
-  PER.forEach(([, h], i) => text(g, h, right[i], y + 26, { size: 14, weight: 600, color: C.muted, align: "right" }));
-  text(g, DAY_HEAD, DX, y + 26, { size: 14, weight: 600, color: C.muted });
-  y += ROW;
-  rep.people.forEach((o, j) => {
-    g.strokeStyle = C.line; g.beginPath(); g.moveTo(P, y); g.lineTo(W - P, y); g.stroke();
-    text(g, o.name, P + 16, y + 26, { weight: 600 });
-    PER.forEach(([k, , cls], i) => text(g, fmt(o[k]), right[i], y + 26, { align: "right", weight: o[k] && cls ? 700 : 400, color: !o[k] ? C.muted : cls === "warn" ? C.red : cls === "new" ? C.blue : C.ink }));
-    for (const c of lay[j].at) {
-      const cy = y + 7 + c.ln * (CH + CG);
-      rect(g, DX + c.cx, cy, c.w, CH, 13, C.card, C.line);
-      text(g, c.lead, DX + c.cx + 10, cy + 18, { size: 13 });
-      text(g, c.n, DX + c.cx + 10 + c.lw, cy + 18, { size: 13, weight: 700, color: C.red });
-    }
-    y += lay[j].h;
-  });
+  for (const { T, list, lay, h } of tables) {
+    y += 28;
+    text(g, T.title, P, y, { size: 20, weight: 600 });
+    y += 16;
+    rect(g, P, y, IN, h, 12, null, C.line);
+    g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
+    text(g, "ชื่อ", P + 16, y + 26, { size: 14, weight: 600, color: C.muted });
+    PER.forEach(([, s], i) => text(g, s, right[i], y + 26, { size: 14, weight: 600, color: C.muted, align: "right" }));
+    text(g, T.head, DX, y + 26, { size: 14, weight: 600, color: C.muted });
+    y += ROW;
+    list.forEach((o, j) => {
+      g.strokeStyle = C.line; g.beginPath(); g.moveTo(P, y); g.lineTo(W - P, y); g.stroke();
+      text(g, o.name, P + 16, y + 26, { weight: 600 });
+      PER.forEach(([k, , cls], i) => text(g, fmt(o[k]), right[i], y + 26, { align: "right", weight: o[k] && cls ? 700 : 400, color: !o[k] ? C.muted : cls === "warn" ? C.red : cls === "new" ? C.blue : C.ink }));
+      for (const c of lay[j].at) {
+        const cy = y + 7 + c.ln * (CH + CG);
+        rect(g, DX + c.cx, cy, c.w, CH, 13, C.card, C.line);
+        text(g, c.lead, DX + c.cx + 10, cy + 18, { size: 13 });
+        text(g, c.n, DX + c.cx + 10 + c.lw, cy + 18, { size: 13, weight: 700, color: C.red });
+      }
+      y += lay[j].h;
+    });
+    y += 16;
+  }
   text(g, `ไฟล์ ${K.outName(rep.date)}`, P, H - 34, { size: 13, color: C.muted });
   return new Promise((res) => cv.toBlob(res, "image/png"));
 }

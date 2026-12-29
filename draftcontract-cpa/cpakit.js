@@ -281,7 +281,7 @@ export const SUMMARY_SHEETS = { pending: "SummaryDraft", done: "SummaryHistory" 
 export function summaryDone(p) {
   return tally(p.historyHeader, p.historyRows, COL.submit, true, `ไม่พบคอลัมน์ "${COL.submit}" ใน History จึงทำชีต ${SUMMARY_SHEETS.done} ไม่ได้`);
 }
-function tally(H, rows, dateName, done, missMsg) {
+export function tally(H, rows, dateName, done, missMsg) { // หน้า Completed ใช้ด้วย
   const dc = findCol(H, dateName);
   if (dc < 0) throw new Error(missMsg);
   const ac = findCol(H, COL.assign), rc = findCol(H, COL.status);

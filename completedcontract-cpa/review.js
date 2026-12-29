@@ -27,7 +27,7 @@ const pad2 = (n) => String(n).padStart(2, "0");
 const dmy = (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
 const blank = (v) => v == null || String(v).trim() === "";
 const STORE = "cpa.review.people.v1";
-const FILES = { review: "taskList (Waiting Review Completed Contract)", completed: "taskList (Completed)", prev: "ไฟล์รอบก่อน" };
+const FILES = { review: "taskList.csv (Waiting Review Completed)", completed: "taskList.csv (Completed)", prev: "ไฟล์รอบก่อน" };
 
 const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, base: null, res: null, sel: null, handles: {}, oldBlank: true, open: {}, tblQ: {} };
 
@@ -118,7 +118,6 @@ function lockDone() {
   box.classList.toggle("locked", off);
   box.setAttribute("aria-disabled", String(off));
   box.querySelector("input").disabled = off;
-  $("#doneHint").textContent = off ? "ใส่ taskList Review ก่อน" : "ลากไฟล์มาวาง หรือกดเพื่อเลือก";
   $("#doneOff").hidden = !(S.completed || S.doneBad);
 }
 function removeDone() {
@@ -166,11 +165,12 @@ function setupDrop(id, onFile) {
     const hp = canSave && e.dataTransfer.items?.[0]?.getAsFileSystemHandle ? e.dataTransfer.items[0].getAsFileSystemHandle() : null;
     (hp ? hp.catch(() => null) : Promise.resolve(null)).then((h) => take(file, h && h.kind === "file" ? h : null));
   });
+  if (!canSave) box.addEventListener("click", () => { if (locked()) showErr(LOCKED); });
   let viaInput = false; // ตัวเลือกไฟล์แบบใหม่ใช้ไม่ได้ ถอยไปช่องเดิม ห้ามวนกลับ
   if (canSave) box.addEventListener("click", async (e) => {
     if (viaInput) { viaInput = false; return; }
     e.preventDefault();
-    if (locked()) return;
+    if (locked()) { showErr(LOCKED); return; }
     let h;
     try { [h] = await window.showOpenFilePicker({ types: [{ description: "Excel / CSV", accept: {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"], "application/vnd.ms-excel": [".xls"], "text/csv": [".csv"] } }] }); }
@@ -223,7 +223,7 @@ function refresh() {
 
 /* ── หน้าจอ ─────────────────────────────────────────────── */
 const CARDS = [["total", "งานใน ReviewCompleted", ""], ["new", "งานใหม่", "new"], [REMARK, REMARK, "warn"], [NONE, NONE, ""], [REAPP, REAPP, ""]];
-const closedText = (c) => [CWR, DONE, REAPP].map((s) => `${s} ${fmt(c[s])}`).join(", ");
+const closedText = (c) => [CWR, DONE, REAPP, NONE].filter((s) => c[s]).map((s) => `${s} ${fmt(c[s])}`).join(", ");
 const report = () => K.report(S.p, S.res ? S.res.rows : S.p.draftRows, people());
 
 function renderSummary() {

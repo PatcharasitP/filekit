@@ -27,6 +27,16 @@ export const DATE_FMT_ID = 164;
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy hh:mm:ss"/></numFmts><fonts count="6"><font><sz val="12"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font><font><b/><sz val="12"/><color rgb="FF0F4A94"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FF1B2333"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFA80000"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FF5F5B57"/><name val="Calibri"/><family val="2"/></font><font><sz val="12"/><color rgb="FFA80000"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCE9F8"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDECEC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="4" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="5" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
+/* ชุดสี Office 2007 ถึง 2010 ชุดเดียวกับที่ SheetJS ใส่ (Template หน้า Draft) ; ไม่ใส่ theme แล้ว Excel ใช้ชุดสีเริ่มต้นของเครื่อง
+   Excel รุ่นใหม่ทำให้หัว PivotTable ฟ้าเข้มกว่า (พี่ปอนด์เห็นจากจอจริง 30/12/2026) */
+const themeXml = () => {
+  const rgb = [["dk2", "1F497D"], ["lt2", "EEECE1"], ["accent1", "4F81BD"], ["accent2", "C0504D"], ["accent3", "9BBB59"], ["accent4", "8064A2"], ["accent5", "4BACC6"], ["accent6", "F79646"], ["hlink", "0000FF"], ["folHlink", "800080"]].map(([k, v]) => `<a:${k}><a:srgbClr val="${v}"/></a:${k}>`).join("");
+  const font = (n, f) => `<a:${n}><a:latin typeface="${f}"/><a:ea typeface=""/><a:cs typeface=""/></a:${n}>`;
+  const fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
+  const line = (w) => `<a:ln w="${w}" cap="flat" cmpd="sng" algn="ctr">${fill}<a:prstDash val="solid"/></a:ln>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>${rgb}</a:clrScheme><a:fontScheme name="Office">${font("majorFont", "Cambria")}${font("minorFont", "Calibri")}</a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${line(9525)}${line(25400)}${line(38100)}</a:lnStyleLst><a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`;
+};
+
 /** วันที่ (เวลาท้องถิ่นที่ตาเห็น) เป็นเลขวันของ Excel ; ก่อน 1 มี.ค. 1900 คืน null */
 export function excelSerial(d) {
   const ms = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
@@ -140,9 +150,10 @@ async function* one(s) { yield s; }
  * sheets: [{ name, header, rows, cols?: [ความกว้าง], headStyles?: [เลข S ต่อคอลัมน์], boldRows?: [แถวข้อมูลเริ่ม 0],
  *            errCells?: Map(แถว -> คอลัมน์), freeze?, autofilter?, table?: { name }, validations?: [{ col, type, list, title, error }],
  *            pivot?: { cache, records?, table } (จาก pivotXml) , map?: [คอลัมน์ต้นทาง] , blankSpaces?: true }]
+ * theme = true ใส่ชุดสี Office เดียวกับไฟล์ที่ SheetJS เขียน ; ค่าตั้งต้นไม่ใส่ ไฟล์เหมือนเดิม
  * onProgress(ส่วนที่เขียนแล้ว, ทั้งหมด) เรียกทีละส่วนของไฟล์
  */
-export async function writeWorkbook(sheets, { onProgress } = {}) {
+export async function writeWorkbook(sheets, { onProgress, theme = false } = {}) {
   const parts = [];   // [ชื่อใน zip, ตัวสร้างสตริง]
   const types = [];
   const wbRels = [];
@@ -172,13 +183,14 @@ export async function writeWorkbook(sheets, { onProgress } = {}) {
     if (sr.length) parts.push([`xl/worksheets/_rels/sheet${no}.xml.rels`, one(rels(sr))]);
     types.push([`/xl/worksheets/sheet${no}.xml`, `${CT}.worksheet+xml`]);
   });
+  if (theme) { parts.push(["xl/theme/theme1.xml", one(themeXml())]); types.push(["/xl/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml"]); }
   const caches = wbRels.length ? `<pivotCaches>${wbRels.map(([id, , , cid]) => `<pivotCache cacheId="${cid}" r:id="${id}"/>`).join("")}</pivotCaches>` : "";
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL}"><bookViews><workbookView/></bookViews><sheets>${sheets.map((sh, i) => `<sheet name="${esc(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><calcPr calcId="191029"/>${caches}</workbook>`;
   const head = [
     ["[Content_Types].xml", one(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${CT}.styles+xml"/>${types.map(([p, t]) => `<Override PartName="${p}" ContentType="${t}"/>`).join("")}</Types>`)],
     ["_rels/.rels", one(rels([["rId1", "officeDocument", "xl/workbook.xml"]]))],
     ["xl/workbook.xml", one(workbook)],
-    ["xl/_rels/workbook.xml.rels", one(rels([...sheets.map((_, i) => [`rId${i + 1}`, "worksheet", `worksheets/sheet${i + 1}.xml`]), ["rIdS", "styles", "styles.xml"], ...wbRels.map(([id, t, target]) => [id, t, target])]))],
+    ["xl/_rels/workbook.xml.rels", one(rels([...sheets.map((_, i) => [`rId${i + 1}`, "worksheet", `worksheets/sheet${i + 1}.xml`]), ["rIdS", "styles", "styles.xml"], ...(theme ? [["rIdH", "theme", "theme/theme1.xml"]] : []), ...wbRels.map(([id, t, target]) => [id, t, target])]))],
     ["xl/styles.xml", one(STYLES)],
   ];
   const all = [...head, ...parts];

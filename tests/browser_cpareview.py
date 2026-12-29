@@ -129,16 +129,23 @@ with sync_playwright() as pw:
 
     print("\n━━ ① ใส่ไฟล์ผิดช่อง ━━")
     ck("มีช่องใส่ไฟล์ 3 ช่อง", page.locator(".drop").count(), 3)
-    lock = lambda: (page.locator("#dropDone.locked").count() == 1, page.is_disabled("#dropDone input"), page.inner_text("#doneHint"))
+    lock = lambda: (page.locator("#dropDone.locked").count() == 1, page.is_disabled("#dropDone input"))
     DROP = """([name, text]) => { const d = new DataTransfer(); d.items.add(new File([text], name)); document.querySelector('#dropDone').dispatchEvent(new DragEvent('drop', {dataTransfer: d, bubbles: true, cancelable: true})); }"""
-    ck("ตอนเริ่ม ช่อง Completed ล็อก บอกให้ใส่ Review ก่อน และบอกว่าไม่บังคับ", (lock(), "ไม่บังคับ" in page.inner_text("#dropDone")), ((True, True, "ใส่ taskList Review ก่อน"), True))
+    ck("ตอนเริ่ม ช่อง Completed ล็อก", lock(), (True, True))
+    # คำในช่องไฟล์ตามที่พี่ปอนด์กำหนด 30/12/2026
+    HINT = "ลากไฟล์มาวาง หรือกดเพื่อเลือก"
+    ck("คำใต้ชื่อหน้า", page.inner_text("header.top p"), "ชนงานวันนี้กับไฟล์รอบก่อน (Waiting Review Completed / Completed) แล้วแบ่งงานใหม่ให้ทีม")
+    ck("คำในช่องไฟล์ทั้งสามช่อง", [page.inner_text(f"{b} .t").split("\n") + [page.inner_text(f"{b} .h"), page.inner_text(f"{b} .h2")] for b in ("#dropReview", "#dropDone", "#dropPrev")],
+       [["taskList.csv", "(Waiting Review Completed)", "ไฟล์ที่โหลดจาก SMT วันนี้", HINT], ["taskList.csv", "(Completed)", "ไม่บังคับ ไฟล์ที่โหลดจาก SMT วันนี้", HINT], ["completedContract.xlsx", "ไฟล์รอบก่อน", HINT]])
+    bx = page.locator("#dropDone").bounding_box(); page.mouse.click(bx["x"] + 60, bx["y"] + 90); page.wait_for_timeout(300)  # เมาส์จริง ไม่บังคับผ่านตัวตรวจ
+    ck("กดช่องที่ล็อก บอกให้ใส่ Review ก่อน", "ใส่ไฟล์ taskList.csv (Waiting Review Completed) ก่อน" in page.inner_text("#err"), True)
     page.evaluate(DROP, [DONE_F.name, DONE_F.read_text("utf-8-sig")]); page.wait_for_timeout(400)
-    ck("ลากไฟล์มาวางตอนล็อก ไม่รับและบอกเหตุผล", ("ใส่ไฟล์ taskList (Waiting Review Completed Contract) ก่อน" in page.inner_text("#err"), page.locator("#dropDone.done").count()), (True, 0))
+    ck("ลากไฟล์มาวางตอนล็อก ไม่รับและบอกเหตุผล", ("ใส่ไฟล์ taskList.csv (Waiting Review Completed) ก่อน" in page.inner_text("#err"), page.locator("#dropDone.done").count()), (True, 0))
     put(page, "#dropReview", DONE_F)
     ck("ไฟล์ Completed ในช่อง Review ต้องหยุดและบอกว่าสลับช่อง", ("สลับช่อง" in page.inner_text("#err"), page.is_visible("#s2")), (True, False))
     ck("Review อ่านไม่ผ่าน ยังล็อกอยู่", lock()[0], True)
     put(page, "#dropReview", REVIEW)
-    ck("ใส่ Review ผ่านแล้วปลดล็อก", lock(), (False, False, "ลากไฟล์มาวาง หรือกดเพื่อเลือก"))
+    ck("ใส่ Review ผ่านแล้วปลดล็อก", lock(), (False, False))
     page.evaluate(DROP, [DONE_F.name, DONE_F.read_text("utf-8-sig")]); page.wait_for_selector("#dropDone.done", timeout=10000)
     ck("ลากวางหลังปลดล็อกรับไฟล์ และมีปุ่มเอาออก", page.is_visible("#doneOff"), True)
     page.click("#doneOff")
@@ -162,7 +169,7 @@ with sync_playwright() as pw:
     bad_task = TMP / "badtask.csv"
     write_csv(bad_task, [task("A1"), [*task("A2")[:3], "#N/A", *task("A2")[4:]], [*task("A3", CWR)[:12], "รอ", *task("A3", CWR)[13:]]])
     put(page, "#dropReview", bad_task)
-    ck("taskList Review: วันที่ผิดสองช่องกับสลับช่อง บอกครบในครั้งเดียว", lines(), ("badtask.csv ถูกตีกลับ 3 จุด", ["มีคำ completed with remark น่าจะใส่ไฟล์สลับช่องกับ taskList (Completed)", "Start Date: #N/A แถว 3", "Submit Date from SAR to Waiting Review Legal SMT: รอ แถว 4"]))
+    ck("taskList Review: วันที่ผิดสองช่องกับสลับช่อง บอกครบในครั้งเดียว", lines(), ("badtask.csv ถูกตีกลับ 3 จุด", ["มีคำ completed with remark น่าจะใส่ไฟล์สลับช่องกับ taskList.csv (Completed)", "Start Date: #N/A แถว 3", "Submit Date from SAR to Waiting Review Legal SMT: รอ แถว 4"]))
     put(page, "#dropReview", REVIEW)
     put(page, "#dropDone", bad_task)
     ck("taskList Completed ก็ตรวจ", lines()[1], ["Start Date: #N/A แถว 3", "Submit Date from SAR to Waiting Review Legal SMT: รอ แถว 4"])
@@ -199,21 +206,22 @@ with sync_playwright() as pw:
     ck("ไฟล์ Completed ที่แนบไว้อ่านไม่ผ่าน ไม่คำนวณจนกว่าจะแก้หรือเอาออก", page.is_visible("#s2"), False)
     page.click("#doneOff")
     page.wait_for_selector("#s2:not([hidden])", timeout=10000)
-    ck("ไม่ใส่ Completed: P1 P2 เป็น Done", page.locator("#chips .chip small").all_inner_texts()[0], "#Completed with Remark 1, Done 2, Re-Approved 0")
+    ck("ไม่ใส่ Completed: ชีต Completed มีเฉพาะ CWR ที่เหลือรอที่ History ค่า 0 ไม่โชว์", (cards(page)["แถวใน Completed"], cards(page)["แถวใน History"], page.locator("#chips .chip small").all_inner_texts()), ("1", "4", ["#Completed with Remark 1", "ย้ายมารอบนี้ 4"]))
     _, no_done = download(page)
-    ck("โหลดไฟล์ผลได้โดยไม่มี Completed", [(short(r["Contract Code"]), r["Status CPA"]) for r in rows_of(openpyxl.load_workbook(no_done)["Completed"])[1]], [("P1", "Done"), ("P2", "Done"), ("P3", CWR)])
+    ck("โหลดไฟล์ผลได้โดยไม่มี Completed", [(short(r["Contract Code"]), r["Status CPA"]) for r in rows_of(openpyxl.load_workbook(no_done)["Completed"])[1]], [("P3", CWR)])
     put(page, "#dropPrev", no_done)
     put(page, "#dropDone", DONE_F)
     _, fixed = download(page)
-    ck("รอบถัดไปใส่ Completed แก้ Done เป็น CWR ให้เอง", [(short(r["Contract Code"]), r["Status CPA"]) for r in rows_of(openpyxl.load_workbook(fixed)["Completed"])[1]], [("P1", CWR), ("P2", "Done"), ("D1", CWR)])
+    fw = openpyxl.load_workbook(fixed)
+    ck("รอบถัดไปใส่ Completed ย้ายจาก History พร้อมชื่อคน ไม่เหลือใน History", ([(short(r["Contract Code"]), r["Status CPA"], r["Assign"]) for r in rows_of(fw["Completed"])[1]], [short(r["Contract Code"]) for r in rows_of(fw["History"])[1]]), ([("P3", CWR, "สอง"), ("P1", CWR, "หนึ่ง"), ("P2", "Done", "หนึ่ง"), ("H1", "Done", "สอง"), ("D1", CWR, None)], ["H2"]))
     put(page, "#dropReview", dupf)
     ck("เปลี่ยน Review เป็นไฟล์เสีย ล็อก Completed กลับ ซ่อนสรุป", (lock()[0], page.is_visible("#s2")), (True, False))
     put(page, "#dropReview", REVIEW)
     ck("ใส่ Review ใหม่ผ่าน Completed ที่แนบไว้ยังอยู่", (lock()[0], page.locator("#dropDone.done").count(), page.is_visible("#s2")), (False, 1, True))
     put(page, "#dropPrev", PREV)
     ck("ข้อความผิดหายไป", page.is_visible("#err"), False)
-    ck("การ์ด", cards(page), {"งานใน ReviewCompleted": "7", "งานใหม่": "2", "Remark": "3", NONE: "3", "Re-Approved": "1", "แถวใน Completed": "3", "แถวใน History": "3"})
-    ck("แยกสถานะของชีต Completed", page.locator("#chips .chip small").all_inner_texts(), ["#Completed with Remark 2, Done 1, Re-Approved 0", "ย้ายมารอบนี้ 3"])
+    ck("การ์ด", cards(page), {"งานใน ReviewCompleted": "7", "งานใหม่": "2", "Remark": "3", NONE: "3", "Re-Approved": "1", "แถวใน Completed": "5", "แถวใน History": "1"})
+    ck("แยกสถานะของชีต Completed", page.locator("#chips .chip small").all_inner_texts(), ["#Completed with Remark 3, Done 2", "ย้ายมารอบนี้ 1"])
     ck("ขั้น 02 มีแค่ การ์ด 5 ใบ Completed History งานรายคน ไม่มีข้อความอธิบาย (พี่ปอนด์ 29/12/2026)", page.evaluate("() => [...document.querySelector('#s2').children].map(e => e.id || e.className).concat([...document.querySelectorAll('#s2 .gl')].map(e => e.textContent))"), ["step", "chips", "งานที่รอตรวจ", "ออกจาก Review แล้ว", "งานรายคน"])
     ck("แบ่งงานใหม่กับงานเก่าที่ไม่มีชื่อ", page.inner_text("#share em"), "งานใหม่ 2 งาน กับงานเก่าที่ยังไม่มีชื่อ 1 งาน แบ่งเป็น")
     page.uncheck("#oldBlank")
@@ -232,7 +240,7 @@ with sync_playwright() as pw:
     name, out = download(page)
     ck("ชื่อไฟล์", name, f"completedContract {TODAY:%d-%m-%Y}.xlsx")
     w = openpyxl.load_workbook(out)
-    ck("6 ชีตตามลำดับ", w.sheetnames, ["ReviewCompleted", "SummaryReviewCompleted", "Completed", "History", "SummaryHistory", "How to fill"])
+    ck("7 ชีตตามลำดับ", w.sheetnames, ["ReviewCompleted", "SummaryReviewCompleted", "Completed", "SummaryCompleted", "History", "SummaryHistory", "How to fill"])
     h, main = rows_of(w["ReviewCompleted"])
     front = ["Contract Code", "Assign", IN, "Rejected Reason", "Status CPA", "Submit Date CPA", "Mail Sent Date"]
     ck("ลำดับคอลัมน์", h, front + [c for c in HEAD if c not in front] + ["Date Assign"])
@@ -245,19 +253,21 @@ with sync_playwright() as pw:
     ck("ทุกแถวใน ReviewCompleted มีชื่อ", [r["Assign"] is not None for r in main], [True] * 7)
     ck("Date Assign เฉพาะที่ได้ชื่อวันนี้", [k for k, r in m.items() if r["Date Assign"]], ["A3", "N1", "N2"])
     h2, comp = rows_of(w["Completed"])
-    ck("Completed หัวเดียวกัน รหัส สถานะ Assign", (h2 == h, [(short(r["Contract Code"]), r["Status CPA"], r["Assign"]) for r in comp]), (True, [("P1", CWR, "หนึ่ง"), ("P2", "Done", "หนึ่ง"), ("D1", CWR, None)]))
+    ck("Completed หัวเดียวกัน รหัส สถานะ Assign", (h2 == h, [(short(r["Contract Code"]), r["Status CPA"], r["Assign"]) for r in comp]), (True, [("P1", CWR, "หนึ่ง"), ("P2", "Done", "หนึ่ง"), ("P3", CWR, "สอง"), ("H1", "Done", "สอง"), ("D1", CWR, None)]))
     ck("ข้อความจาก Completed ไม่แก้คำสะกด , ข้อความเดิมไม่ถูกวันที่กับชื่อทับ", (comp[0]["Rejected Reason"], comp[1]["Rejected Reason"]), (NEWC, "ขาดเอกสาร"))
     h3, hist = rows_of(w["History"])
-    ck("History", (h3[-2:], [(short(r["Contract Code"]), r["Status CPA"], r["Moved Out Date"].date(), r["Moved Out Round"]) for r in hist]), (["Moved Out Date", "Moved Out Round"], [("P3", CWR, TODAY, 1), ("H1", "Done", TODAY, 1), ("H2", NONE, TODAY, 1)]))
+    ck("History", (h3[-2:], [(short(r["Contract Code"]), r["Status CPA"], r["Moved Out Date"].date(), r["Moved Out Round"]) for r in hist]), (["Moved Out Date", "Moved Out Round"], [("H2", NONE, TODAY, 1)]))
     for sh in ("ReviewCompleted", "Completed"):
         dv = [v for v in w[sh].data_validations.dataValidation if v.type == "list"]
         ck(f"dropdown 5 ค่าในชีต {sh}", [v.formula1 for v in dv], ['"' + ",".join([CWR, "Done", "Re-Approved", "Remark", NONE]) + '"'])
     z = zipfile.ZipFile(out)
-    ck("PivotTable 2 ตัว Table 2 ตัว", (len([n for n in z.namelist() if re.match(r"xl/pivotTables/pivotTable\d", n)]), len([n for n in z.namelist() if n.startswith("xl/tables/")])), (2, 2))
+    ck("PivotTable 3 ตัว Table 3 ตัว", (len([n for n in z.namelist() if re.match(r"xl/pivotTables/pivotTable\d", n)]), len([n for n in z.namelist() if n.startswith("xl/tables/")])), (3, 3))
     s1 = [[c.value for c in r] for r in w["SummaryReviewCompleted"].iter_rows()]
     ck("สรุป: หัว และแถวรวมนับเฉพาะ ReviewCompleted", (s1[1], s1[-1]), (["Assign / " + IN, "Re-Approved", "Remark", NONE, "Grand Total"], ["Grand Total", 1, 3, 3, 7]))
+    sc = [[c.value for c in r] for r in w["SummaryCompleted"].iter_rows()]
+    ck("สรุป Completed แกนเดียวกับ SummaryReviewCompleted", (sc[1], sc[-1]), (["Assign / " + IN, CWR, "Done", "Grand Total"], ["Grand Total", 3, 2, 5]))
     s2 = [[c.value for c in r] for r in w["SummaryHistory"].iter_rows()]
-    ck("สรุป History", (s2[1], s2[-1]), (["Submit Date CPA / Assign", CWR, "Done", NONE, "Grand Total"], ["Grand Total", 1, 1, 1, 3]))
+    ck("สรุป History", (s2[1], s2[-1]), (["Submit Date CPA / Assign", NONE, "Grand Total"], ["Grand Total", 1, 1]))
 
     print("\n━━ ④ รอบถัดไป ━━")
     w["ReviewCompleted"].cell([short(r["Contract Code"]) for r in main].index("A1") + 2, h.index("Status CPA") + 1, "Re-Approved")
@@ -265,10 +275,10 @@ with sync_playwright() as pw:
     w.save(again)
     put(page, "#dropPrev", out)
     page.wait_for_selector("#s2:not([hidden])")
-    ck("ใส่ไฟล์ผลกลับ ตัวเลขเท่าเดิม ไม่มีงานใหม่ ไม่ย้ายเพิ่ม", (cards(page), page.locator("#chips .chip small").all_inner_texts()[1]), ({"งานใน ReviewCompleted": "7", "งานใหม่": "0", "Remark": "3", NONE: "3", "Re-Approved": "1", "แถวใน Completed": "3", "แถวใน History": "3"}, "ย้ายมารอบนี้ 0"))
+    ck("ใส่ไฟล์ผลกลับ ตัวเลขเท่าเดิม ไม่มีงานใหม่ ไม่ย้ายเพิ่ม", (cards(page), page.locator("#chips .chip small").all_inner_texts()[1]), ({"งานใน ReviewCompleted": "7", "งานใหม่": "0", "Remark": "3", NONE: "3", "Re-Approved": "1", "แถวใน Completed": "5", "แถวใน History": "1"}, "ย้ายมารอบนี้ 0"))
     _, out2 = download(page)
     w2 = openpyxl.load_workbook(out2)
-    for sh in ("ReviewCompleted", "Completed", "History", "SummaryReviewCompleted", "SummaryHistory"):
+    for sh in ("ReviewCompleted", "Completed", "History", "SummaryReviewCompleted", "SummaryCompleted", "SummaryHistory"):
         a, b = [[[c.value for c in r] for r in x[sh].iter_rows()] for x in (openpyxl.load_workbook(out), w2)]
         ck(f"รอบสองชีต {sh} เท่าเดิมทุกช่อง", a == b, True)
     put(page, "#dropPrev", again)
@@ -316,7 +326,7 @@ with sync_playwright() as pw:
     pg.click("#save"); pg.click("#saveAskYes")
     pg.wait_for_selector("#undoSave:not([hidden])", timeout=15000)
     sv = TMP / "saved.xlsx"; sv.write_bytes(base64.b64decode(pg.evaluate(READ)))
-    ck("บันทึกทับได้ไฟล์ 6 ชีต", len(openpyxl.load_workbook(sv).sheetnames), 6)
+    ck("บันทึกทับได้ไฟล์ 7 ชีต", len(openpyxl.load_workbook(sv).sheetnames), 7)
     pg.click("#undoSave")
     pg.wait_for_selector("#undoSave", state="hidden", timeout=15000)
     ck("ย้อนกลับได้ไฟล์เดิมทุกไบต์", pg.evaluate(READ) == b64, True)

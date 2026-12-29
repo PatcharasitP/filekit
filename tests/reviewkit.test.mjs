@@ -26,6 +26,8 @@ const st = (p, code) => get(p, code, "Status CPA", all(p));
 const names = (rows) => rows.map((r) => r[0]);
 // ใส่ไฟล์ผลรอบก่อนกลับเข้ามา อ่านครบสามชีต
 const prevOf = (p, rows = p.draftRows) => ({ prev: { name: "ReviewCompleted", header: p.draftHeader, rows }, closed: { name: "Completed", header: p.draftHeader, rows: p.completedRows }, history: { name: "History", header: p.historyHeader, rows: p.historyRows.map((r) => [...r]) } });
+// สถานะไม่ว่าแถวอยู่ชีตไหน
+const stAny = (p, code) => st(p, code) ?? get(p, code, "Status CPA", p.historyRows, p.historyHeader);
 const inHist = (p, code) => p.historyRows.some((r) => r[0] === code);
 
 run("① คำ completed with remark", () => {
@@ -53,11 +55,14 @@ run("①ค งานที่ออกไปอยู่ไฟล์ Completed"
   ck("คนใส่ Re-Approved คงไว้", two("C-REAPP"), ["Re-Approved", "x"]);
   ck("ข้อความเดิมไม่ถูกวันที่กับชื่อเปล่าทับ = Done", two("C-TXT"), ["Done", "ขาดเอกสาร"]);
   ck("ข้อความจริงใน Completed แม้พิมพ์คำขาด = CWR", two("C-ONLYC"), [CWR, "มีข้อความ #Completed with (10/11/26)"]);
-  ck("ไม่มีข้อความจริง หรือไม่อยู่ทั้งสองไฟล์แม้มีข้อความ ไป History", p.historyRows.map((r) => [r[0], r[p.historyHeader.indexOf("Status CPA")]]), [["C-HIST", NONE], ["C-HDONE", "Done"], ["NOWHERE", CWR], ["NOWHERE2", NONE]]);
+  ck("เจอในไฟล์ Completed แม้ไม่มีข้อความจริง หรือสถานะเป็น CWR อยู่ชีต Completed ลำดับเดิม", names(p.completedRows), ["C-CWR", "C-REAPP-CWR", "C-HCWR", "C-REAPP", "C-TXT", "C-ONLYC", "C-HIST", "C-HDONE", "NOWHERE", "NEW-CWR"]);
+  ck("สถานะของแถวที่ไม่มีข้อความจริง คำนวณแบบเดิม", [st(p, "C-HIST"), st(p, "C-HDONE")], [NONE, "Done"]);
+  ck("ที่เหลือไป History", p.historyRows.map((r) => [r[0], r[p.historyHeader.indexOf("Status CPA")]]), [["NOWHERE2", NONE]]);
   const nf = mk([t("IN", "ในไฟล์ Review")], base);
-  ck("ไม่ใส่ไฟล์ Completed แถวที่มีข้อความห้ามย้ายไป History", [names(nf.completedRows), names(nf.historyRows)], [["C-CWR", "C-REAPP-CWR", "C-HCWR", "C-REAPP", "C-TXT", "NOWHERE"], ["C-ONLYC", "C-HIST", "C-HDONE", "NOWHERE2"]]);
-  ck("นับแถวที่ไม่อยู่ทั้งสองไฟล์และไม่ใช่ CWR", p.stats.nowhere, 1);
-  ck("มีแต่วันที่กับชื่อ คงข้อความทุกตัวอักษร", [get(p, "C-HIST", "Rejected Reason", p.historyRows, p.historyHeader), get(p, "C-TXT", "Rejected Reason")], [S, "ขาดเอกสาร"]);
+  ck("ไม่ใส่ไฟล์ Completed อยู่ชีต Completed เฉพาะ CWR ที่เหลือรอที่ History", [names(nf.completedRows), names(nf.historyRows)], [["C-HCWR", "NOWHERE"], ["C-CWR", "C-REAPP-CWR", "C-REAPP", "C-TXT", "C-ONLYC", "C-HIST", "C-HDONE", "NOWHERE2"]]);
+  const late = K.plan({ task: { header: TH, rows: [t("IN", "ในไฟล์ Review")] }, ...args, ...prevOf(nf), today: TODAY }), sorted = (rows) => rows.map((r) => JSON.stringify(r)).sort();
+  ck("ใส่ไฟล์ Completed ช้าไปหนึ่งรอบ ได้แถวชุดเดียวกับใส่ตั้งแต่แรก", [sorted(late.completedRows), sorted(late.historyRows)], [sorted(p.completedRows), sorted(p.historyRows)]);
+  ck("มีแต่วันที่กับชื่อ คงข้อความทุกตัวอักษร", [get(p, "C-HIST", "Rejected Reason"), get(p, "C-TXT", "Rejected Reason")], [S, "ขาดเอกสาร"]);
   ck("ข้อความจริงที่ไม่ดึงเข้า ต้องบอกรหัส", p.review, ["NEW-OTHER"]);
   ck("ใหม่ใน Completed ดึงเฉพาะ CWR บอกจำนวนที่ไม่ดึง", [st(p, "NEW-CWR"), st(p, "NEW-OTHER"), st(p, "NEW-NONE"), p.stats.added, p.stats.notAdded], [CWR, undefined, undefined, 1, 2]);
   ck("แถวที่ดึงจาก Completed ไม่เข้าการแบ่งงาน", p.toAssign, []);
@@ -70,9 +75,9 @@ run("①ค งานที่ออกไปอยู่ไฟล์ Completed"
 run("①ฉ ห้ามแก้ข้อความ Rejected Reason", () => {
   const raw = ["\t(29/12/26 09:24:17, Some  One) ", "- (01/12/26 09:02:09, Some One)", "  ขาด  เอกสาร\n", "#complete with Ramark "];
   const p = mk([t("R0", raw[0]), t("R1", raw[1]), t("R2", raw[2]), t("R3", raw[3])], [o("P0", raw[0], "ก", null), o("P1", raw[1], "ก", "Done"), o("P2", raw[2], "ก", null), o("P3", raw[3], "ก", null)]);
-  const texts = (q) => [0, 1, 2, 3].map((i) => get(q, "R" + i, "Rejected Reason")).concat([2, 3].map((i) => get(q, "P" + i, "Rejected Reason")), [0, 1].map((i) => get(q, "P" + i, "Rejected Reason", q.historyRows, q.historyHeader)));
-  ck("ตรงต้นฉบับทุกตัวอักษรทั้งสามชีต", texts(p), [...raw, raw[2], raw[3], raw[0], raw[1]]);
-  ck("สถานะ", ["R0", "R1", "R2", "P2", "P3"].map((c) => st(p, c)), [NONE, NONE, "Remark", "Done", CWR]);
+  const texts = (q) => [0, 1, 2, 3].map((i) => get(q, "R" + i, "Rejected Reason")).concat([get(q, "P3", "Rejected Reason")], [0, 1, 2].map((i) => get(q, "P" + i, "Rejected Reason", q.historyRows, q.historyHeader)));
+  ck("ตรงต้นฉบับทุกตัวอักษรทั้งสามชีต", texts(p), [...raw, raw[3], raw[0], raw[1], raw[2]]);
+  ck("สถานะ", ["R0", "R1", "R2", "P2", "P3"].map((c) => stAny(p, c)), [NONE, NONE, "Remark", "Done", CWR]);
   const q = K.plan({ task: { header: TH, rows: [t("R2", raw[2])] }, ...prevOf(p), today: d(2026, 12, 30) });
   ck("รอบถัดไปยังนับว่าไม่มี reason ออกจาก Review ไป History", [inHist(q, "R0"), inHist(q, "R1"), inHist(q, "R3"), st(q, "R3")], [true, true, false, CWR]);
   ck("ข้อความยังตรงต้นฉบับหลังรอบสอง", [0, 1].map((i) => get(q, "R" + i, "Rejected Reason", q.historyRows, q.historyHeader)), [raw[0], raw[1]]);
@@ -100,27 +105,27 @@ run("② Status CPA ตามลำดับกติกา", () => {
   ck("Done ที่กลับมาอยู่ใน taskList = Remark", st(p, "T-DONE"), "Remark");
   ck("คนใส่ CWR ไม่มีคำ แต่ยังอยู่ใน taskList = Remark", st(p, "T-HCWR"), "Remark");
   ck("งานใหม่ก็ได้สถานะ", st(p, "T-NEW"), "Remark");
-  ck("ไม่อยู่ มีคำ = CWR", st(p, "P-CWR"), CWR);
-  ck("ไม่อยู่ มี reason = Done", st(p, "P-REM"), "Done");
-  ck("ไม่อยู่ คนใส่ CWR ไว้ = คงไว้", st(p, "P-HCWR"), CWR);
-  ck("ไม่อยู่ Done = คงไว้", st(p, "P-DONE"), "Done");
-  ck("ไม่อยู่ Re-App. = Re-Approved", st(p, "P-REAPP"), "Re-Approved");
-  ck("ไม่อยู่ สถานะว่าง มี reason = Done", st(p, "P-BLANK"), "Done");
-  ck("แถวมี reason ที่ออกจาก Review แล้ว อยู่ชีต Completed ครบ ลำดับเดิม", names(p.completedRows), ["P-CWR", "P-REM", "P-HCWR", "P-DONE", "P-REAPP", "P-BLANK"]);
-  ck("History = เฉพาะไม่มี reason และไม่อยู่ใน taskList", p.historyRows.map((r) => r[0]), ["H-DONE", "H-BLANK", "H-REM"]);
+  ck("ไม่อยู่ มีคำ = CWR", stAny(p, "P-CWR"), CWR);
+  ck("ไม่อยู่ มี reason = Done", stAny(p, "P-REM"), "Done");
+  ck("ไม่อยู่ คนใส่ CWR ไว้ = คงไว้", stAny(p, "P-HCWR"), CWR);
+  ck("ไม่อยู่ Done = คงไว้", stAny(p, "P-DONE"), "Done");
+  ck("ไม่อยู่ Re-App. = Re-Approved", stAny(p, "P-REAPP"), "Re-Approved");
+  ck("ไม่อยู่ สถานะว่าง มี reason = Done", stAny(p, "P-BLANK"), "Done");
+  ck("ไม่มีไฟล์ Completed: ชีต Completed มีเฉพาะ CWR", names(p.completedRows), ["P-CWR", "P-HCWR"]);
+  ck("ที่เหลือรอที่ History ลำดับเดิม", names(p.historyRows), ["P-REM", "P-DONE", "P-REAPP", "P-BLANK", "H-DONE", "H-BLANK", "H-REM"]);
   const h = (c, col) => get(p, c, col, p.historyRows, p.historyHeader);
   ck("สถานะใน History", ["H-DONE", "H-BLANK", "H-REM"].map((c) => h(c, "Status CPA")), ["Done", NONE, NONE]);
   ck("วันย้ายกับรอบ", [h("H-DONE", "Moved Out Date"), h("H-DONE", "Moved Out Round")], [TODAY, 1]);
-  ck("จำนวน ReviewCompleted Completed ย้าย", [p.draftRows.length, p.stats.completed, p.stats.moved], [8, 6, 3]);
+  ck("จำนวน ReviewCompleted Completed ย้าย", [p.draftRows.length, p.stats.completed, p.stats.moved], [8, 2, 7]);
   ck("ReviewCompleted = แถวใน Review เท่านั้น", names(p.draftRows).map((c) => c.slice(0, 2)).join(""), "T-".repeat(8));
-  ck("สมดุลแถวของไฟล์รอบก่อน", p.balance, { in: 16, review: 7, merged: 0, completed: 6, moved: 3, dup: 0, blankCode: 0 });
+  ck("สมดุลแถวของไฟล์รอบก่อน", p.balance, { in: 16, review: 7, merged: 0, completed: 2, moved: 7, dup: 0, blankCode: 0, history: { in: 0, moved: 7, kept: 7, completed: 0, older: 0, dup: 0 } });
 });
 
 run("③ ลำดับคอลัมน์", () => {
   const p = mk([t("A")], []);
   ck("ReviewCompleted", p.draftHeader, ["Contract Code", "Assign", SUBMIT_IN, "Rejected Reason", "Status CPA", "Submit Date CPA", "Mail Sent Date", "Location Id", "Start Date", "Rejected By", "Date Assign"]);
   ck("History เพิ่มสองคอลัมน์ท้าย", p.historyHeader.slice(-3), ["Date Assign", "Moved Out Date", "Moved Out Round"]);
-  ck("ชื่อชีต", K.SHEETS, { main: "ReviewCompleted", sumMain: "SummaryReviewCompleted", completed: "Completed", history: "History", sumHistory: "SummaryHistory", help: "How to fill" });
+  ck("ชื่อชีต", K.SHEETS, { main: "ReviewCompleted", sumMain: "SummaryReviewCompleted", completed: "Completed", sumCompleted: "SummaryCompleted", history: "History", sumHistory: "SummaryHistory", help: "How to fill" });
   ck("ชื่อไฟล์", K.outName(d(2026, 1, 5)), "completedContract 05-01-2026.xlsx");
   ck("dropdown", K.STATUS_CPA, [CWR, "Done", "Re-Approved", "Remark", NONE]);
 });
@@ -151,7 +156,9 @@ run("⑤ จับคู่ด้วยรหัสอย่างเดีย�
   ck("ไม่อยู่ใน taskList หลาย Location คงแยก ซ้ำทุกช่องเหลือหนึ่ง", p.completedRows.filter((r) => r[0] === "Z").map((r) => r[p.draftHeader.indexOf("Location Id")]), ["L1", "L2"]);
   ck("นับแถวซ้ำทุกช่อง", p.stats.dup, 2);
   ck("นับรหัสที่รวมแถว", p.stats.merged, 2);
-  ck("สมดุล", p.balance, { in: 10, review: 4, merged: 2, completed: 2, moved: 0, dup: 2, blankCode: 0 });
+  ck("สมดุล", p.balance, { in: 10, review: 4, merged: 2, completed: 2, moved: 0, dup: 2, blankCode: 0, history: { in: 0, moved: 0, kept: 0, completed: 0, older: 0, dup: 0 } });
+  const w = mk([t("A")], [o("W", "x", "ก", "Done", null, null, "L1"), o("W", CWR, "ข", null, null, null, "L2"), o("V", "x", "ก", "Done", null, null, "L1"), o("V", null, "ข", null, null, null, "L2")]);
+  ck("ตัดสินต่อรหัส แถวเดียวเป็น CWR พาทั้งรหัสไป Completed ไม่แยกสองชีต", [w.completedRows.map((r) => [r[0], r[1], r[4]]), names(w.historyRows)], [[["W", "ก", "Done"], ["W", "ข", CWR]], ["V", "V"]]);
 });
 
 run("⑥ วันที่ที่อ่านได้ แปลงเป็น ค.ศ.", () => {
@@ -211,11 +218,11 @@ run("⑦ วงจร Re-Approved และรอบถัดไปได้เ�
   const three = again(one, edit, task);
   ck("คนแก้เป็น Re-Approved แล้วใส่กลับ ยังเป็น Re-Approved", st(three, "A"), "Re-Approved");
   ck("รอบถัดไปอีกก็ยังอยู่", st(again(three, three.draftRows, task), "A"), "Re-Approved");
-  ck("ออกจาก taskList แล้วก็ยังเป็น Re-Approved อยู่ชีต Completed", ((q) => [st(q, "A"), names(q.completedRows).includes("A"), names(q.draftRows).includes("A")])(again(three, three.draftRows, [t("B")])), ["Re-Approved", true, false]);
+  ck("ออกจาก taskList แล้วก็ยังเป็น Re-Approved รออยู่ History", ((q) => [stAny(q, "A"), inHist(q, "A"), names(all(q)).includes("A")])(again(three, three.draftRows, [t("B")])), ["Re-Approved", true, false]);
   // B ไม่มี reason ออกไป แล้วกลับมา แล้วออกอีก = รอบ 2
   const out1 = again(two, two.draftRows, [t("A", "ขาดเอกสาร")], d(2026, 12, 30));
   ck("ไม่มี reason ออกจาก taskList ไป History", [inHist(out1, "B"), st(out1, "B")], [true, undefined]);
-  ck("Remark ที่ออกจาก taskList เป็น Done ข้อความเดิมอยู่ครบ", [st(out1, "N"), get(out1, "N", "Rejected Reason")], ["Done", "ใหม่"]);
+  ck("Remark ที่ออกจาก taskList เป็น Done ข้อความเดิมอยู่ครบ", [stAny(out1, "N"), get(out1, "N", "Rejected Reason", out1.historyRows, out1.historyHeader)], ["Done", "ใหม่"]);
   const back = again(out1, out1.draftRows, [t("A", "ขาดเอกสาร"), t("B")], d(2026, 12, 31));
   ck("กลับมาได้ชื่อคนเดิมจาก History ไม่นับเป็นงานใหม่", [get(back, "B", "Assign"), back.stats.new, back.stats.returned], [get(out1, "B", "Assign", out1.historyRows, out1.historyHeader), 0, 1]);
   const out2 = again(back, back.draftRows, [t("A", "ขาดเอกสาร")], d(2027, 1, 2));
@@ -230,24 +237,24 @@ run("⑦ข ผ่านขั้น Head DQM แล้วค่อยโผล�
   ck("รอบหนึ่ง", [st(one, "M"), st(one, "N")], ["Remark", NONE]);
   const two = next(one, one.draftRows, [other], [], d(2026, 12, 30));
   const hs = (p, c) => get(p, c, "Status CPA", p.historyRows, p.historyHeader);
-  ck("รอบสอง ไม่อยู่ทั้งสองไฟล์ ไป History ทั้งคู่ M เป็น Done", [names(two.completedRows), hs(two, "M"), hs(two, "N"), two.stats.nowhere], [[], "Done", NONE, 2]);
+  ck("รอบสอง ไม่อยู่ทั้งสองไฟล์ ไป History ทั้งคู่ M เป็น Done", [names(two.completedRows), hs(two, "M"), hs(two, "N")], [[], "Done", NONE]);
   const wait = next(two, two.draftRows, [other], [], d(2026, 12, 30));
   ck("ยังค้างขั้น Head DQM ใส่ซ้ำได้เท่าเดิม", [wait.draftRows, wait.completedRows, wait.historyRows], [two.draftRows, two.completedRows, two.historyRows]);
   const stamp = next(two, two.draftRows, [other], [t("M", "\t(30/12/26 09:00:00, Some One)"), t("N", "- (30/12/26 09:00:00, Some One)")], d(2026, 12, 31));
-  ck("โผล่ใน Completed แบบไม่มีข้อความ: M มีข้อความเดิมถูกดึงกลับ N ไม่มีอยู่ History ต่อ", [names(stamp.completedRows), st(stamp, "M"), get(stamp, "M", "Rejected Reason"), get(stamp, "M", "Assign")], [["M"], "Done", "ขาดเอกสาร", "ก"]);
+  ck("โผล่ใน Completed แบบไม่มีข้อความ ย้ายมาทั้งคู่พร้อมชื่อคน ไม่เหลือใน History", [names(stamp.completedRows), st(stamp, "M"), get(stamp, "M", "Rejected Reason"), get(stamp, "M", "Assign"), st(stamp, "N"), get(stamp, "N", "Assign"), names(stamp.historyRows)], [["M", "N"], "Done", "ขาดเอกสาร", "ก", NONE, "ข", []]);
   const three = next(two, two.draftRows, [other], [t("M", NEWC), t("N", NEWC)], d(2026, 12, 31));
   ck("รอบสาม M จาก Done เป็น CWR พร้อมข้อความใหม่", [st(three, "M"), get(three, "M", "Rejected Reason")], [CWR, NEWC]);
   const team = (p) => ["Assign", "Submit Date CPA", "Mail Sent Date"].map((c) => get(p, "N", c)), want = ["ข", d(2026, 12, 20), d(2026, 12, 21)];
   ck("รอบสาม N กลับจาก History เป็น CWR พร้อมค่าที่คนกรอก", [st(three, "N"), ...team(three)], [CWR, ...want]);
-  ck("ไม่นับเป็นงานใหม่ และแถวใน History ยังอยู่", [three.stats.new, three.stats.added, three.stats.returned, three.historyRows.filter((r) => r[0] === "N").length], [0, 0, 2, 1]);
+  ck("ไม่นับเป็นงานใหม่ และไม่เหลือใน History", [three.stats.new, three.stats.added, three.stats.returned, names(three.historyRows)], [0, 0, 2, []]);
   const alt = next(two, two.draftRows, [other, t("N", "ตีกลับ")], [], d(2026, 12, 31));
   ck("กลับมาอยู่ Review ก็ได้ค่าเดิม ไม่ใช่งานใหม่", [st(alt, "N"), ...team(alt), alt.stats.new, alt.stats.returned], ["Remark", ...want, 0, 1]);
   const four = next(three, three.draftRows, [other], [t("M", NEWC), t("N", NEWC)], d(2026, 12, 31));
   ck("ใส่ซ้ำได้เท่าเดิม", [four.draftRows, four.completedRows, four.historyRows], [three.draftRows, three.completedRows, three.historyRows]);
   // Re-Approved ที่คนเลือกกับรหัสเดียวหลาย Location ไป History แล้วกลับมาครบ
-  const ml = K.plan({ task: cf([other]), completed: cf([]), prev: { header: PH, rows: [o("L", "x", "ก", CWR, null, null, "L1"), o("L", "x", "ข", "Re-App.", null, null, "L2"), o("ZZ", "x", "ก", null)] }, today: TODAY });
+  const ml = K.plan({ task: cf([other]), completed: cf([]), prev: { header: PH, rows: [o("L", "x", "ก", "Done", null, null, "L1"), o("L", "x", "ข", "Re-App.", null, null, "L2"), o("ZZ", "x", "ก", null)] }, today: TODAY });
   const ml2 = next(ml, ml.draftRows, [other], [t("L")], d(2026, 12, 30));
-  ck("หลาย Location กลับมาครบทุกแถว พร้อมสถานะที่คนเลือก", ml2.completedRows.map((r) => [r[0], r[1], r[4]]), [["L", "ก", CWR], ["L", "ข", "Re-Approved"]]);
+  ck("หลาย Location กลับมาครบทุกแถว พร้อมสถานะที่คนเลือก", [names(ml.historyRows), ml2.completedRows.map((r) => [r[0], r[1], r[4]]), ml2.historyRows], [["L", "L"], [["L", "ก", "Done"], ["L", "ข", "Re-Approved"]], []]);
   ck("กลับมาแล้วใส่ซ้ำได้เท่าเดิม", ((q) => [q.completedRows, q.historyRows])(next(ml2, ml2.draftRows, [other], [t("L")], d(2026, 12, 30))), [ml2.completedRows, ml2.historyRows]);
   // รหัสในชีต Completed กลับมาอยู่ Review
   const five = next(three, three.draftRows, [other, t("N", "ตีกลับอีก")], [t("M", NEWC)], d(2027, 1, 2));
@@ -259,14 +266,43 @@ run("⑦ข ผ่านขั้น Head DQM แล้วค่อยโผล�
 run("⑦ค ไม่ใส่ไฟล์ Completed", () => {
   const NEWC = "ok #Completed with Remark (30/12/26 09:00:00, Some One)", tk = (rows) => ({ header: TH, rows });
   const one = K.plan({ task: tk([t("M", "ขาดเอกสาร"), t("N"), t("K", "x")]), prev: { header: PH, rows: [o("M", null, "ก", null), o("N", null, "ข", null), o("K", "x", "ก", null), o("OLD", "x", "ก", "Done"), o("OLDC", CWR, "ก", CWR)] }, today: TODAY });
-  ck("รอบหนึ่ง ของเก่าที่ทีมใส่ Done หรือ CWR ไม่นับว่าเพิ่งออก", [st(one, "M"), one.stats.unchecked], ["Remark", 0]);
+  ck("รอบหนึ่ง CWR อยู่ Completed Done รอที่ History", [names(one.completedRows), names(one.historyRows)], [["OLDC"], ["OLD"]]);
   const two = K.plan({ task: tk([t("K", "x")]), ...prevOf(one), today: d(2026, 12, 30) });
-  ck("รอบสอง ไม่ใส่ Completed M เป็น Done N ไป History", [st(two, "M"), inHist(two, "N")], ["Done", true]);
-  ck("นับงานที่เพิ่งออกจาก Review และยังไม่ได้เทียบ", [two.stats.unchecked, two.stats.nowhere], [2, 0]);
-  const same = K.plan({ task: tk([t("K", "x")]), ...prevOf(two), today: d(2026, 12, 30) });
-  ck("รอบถัดไปไม่นับของเก่าซ้ำ", same.stats.unchecked, 0);
+  ck("รอบสอง M กับ N ออกจาก Review ไป History ทั้งคู่", [names(two.completedRows), names(two.historyRows), stAny(two, "M")], [["OLDC"], ["OLD", "M", "N"], "Done"]);
   const three = K.plan({ task: tk([t("K", "x")]), completed: tk([t("M", NEWC), t("N", NEWC)]), ...prevOf(two), today: d(2026, 12, 31) });
-  ck("รอบสามใส่ Completed ได้ CWR ทั้งที่เคยเป็น Done และดึงกลับจาก History", [st(three, "M"), st(three, "N"), get(three, "N", "Assign"), three.stats.unchecked], [CWR, CWR, "ข", 0]);
+  ck("รอบสามใส่ Completed ย้ายจาก History เป็น CWR พร้อมชื่อคน", [st(three, "M"), st(three, "N"), get(three, "N", "Assign"), names(three.historyRows)], [CWR, CWR, "ข", ["OLD"]]);
+});
+
+run("⑦ง Completed เป็นขั้นสุดท้าย", () => {
+  const cf = (rows) => ({ header: TH, rows }), K1 = t("K", "x"), day = (n) => d(2027, 1, n);
+  const next = (p, tk, cp, today) => K.plan({ task: cf(tk), ...(cp ? { completed: cf(cp) } : {}), ...prevOf(p), today });
+  const sheets = (p) => ["draftRows", "completedRows", "historyRows"].filter((n) => names(p[n]).includes("J"));
+  const team = (p, rows = all(p), H = p.draftHeader) => ["Assign", "Submit Date CPA", "Mail Sent Date"].map((c) => get(p, "J", c, rows, H)), want = ["ก", day(1), day(2)];
+  const one = K.plan({ task: cf([K1, t("J")]), prev: { header: PH, rows: [o("K", "x", "ก", null), o("J", null, "ก", null, day(1), day(2))] }, today: day(3) });
+  const out = next(one, [K1], [], day(4));
+  ck("ออกจาก Review ไป History", [sheets(out), team(out, out.historyRows, out.historyHeader)], [["historyRows"], want]);
+  const fin = next(out, [K1], [t("J")], day(5));
+  ck("โผล่ใน Completed แบบไม่มี reason ย้ายพร้อมค่าที่คนกรอก ไม่เหลือใน History", [sheets(fin), st(fin, "J"), team(fin)], [["completedRows"], NONE, want]);
+  ck("สมดุล History", fin.balance.history, { in: 1, moved: 0, kept: 0, completed: 1, older: 0, dup: 0 });
+  for (const [n, cp] of [["หายจาก taskList Completed", []], ["ไม่ใส่ไฟล์ Completed", null]]) {
+    const g = next(fin, [K1], cp, day(6));
+    ck(`${n} รอบถัดไป ยังอยู่ชีต Completed เท่าเดิม`, [g.draftRows, g.completedRows, g.historyRows], [fin.draftRows, fin.completedRows, fin.historyRows]);
+  }
+  const back = next(next(fin, [K1], null, day(6)), [K1, t("J", "ตีกลับ")], [t("J")], day(7));
+  ck("กลับเข้า Review ได้ แม้ยังค้างในไฟล์ Completed", [sheets(back), st(back, "J"), team(back), back.stats.new], [["draftRows"], "Remark", want, 0]);
+
+  /* ไฟล์ผลของ v284: CWR ค้างใน History , งานใน Completed มีแถวใน History ด้วย , งานที่อยู่ Review มีบันทึกใน History */
+  const hr = (c, reason, who, status, dd, sub = null, loc = "L1") => [...o(c, reason, who, status, sub, null, loc), dd];
+  const v284 = { prev: { name: "ReviewCompleted", header: PH, rows: [o("K", "x", "ก", null)] }, closed: { name: "Completed", header: PH, rows: [o("C", CWR, "ค", CWR)] },
+    history: { name: "History", header: [...PH, "Moved Out Date"], rows: [hr("K", null, "ก", null, day(1)), hr("X", CWR, "เก่า", CWR, day(1)), hr("X", CWR, "ใหม่", CWR, day(2), day(1)), hr("C", null, "ค", null, day(1)), hr("Y", null, "ง", "Done", day(1)), hr("Q", "x", "ก", "Re-Approved", day(1), null, "L1"), hr("Q", CWR, "ข", CWR, day(1), null, "L2"), hr("Y", null, "ง", "Done", day(1))] } };
+  const mig = K.plan({ task: cf([K1]), ...v284, today: day(5) });
+  ck("ย้าย CWR จาก History กลับ Completed ใช้แถวรอบล่าสุด หลาย Location มาครบ", mig.completedRows.map((r) => [r[0], r[1], r[4], r[5]]), [["C", "ค", CWR, null], ["X", "ใหม่", CWR, day(1)], ["Q", "ก", "Re-Approved", null], ["Q", "ข", CWR, null]]);
+  ck("History เหลืองานที่ยังไม่จบ กับบันทึกของงานที่กลับเข้า Review", names(mig.historyRows), ["K", "Y"]);
+  ck("สมดุล History แยกแถวรอบเก่าและแถวซ้ำ", mig.balance.history, { in: 8, moved: 0, kept: 2, completed: 3, older: 2, dup: 1 });
+  const mig2 = next(mig, [K1], null, day(6));
+  ck("ใส่ซ้ำได้เท่าเดิม", [mig2.completedRows, mig2.historyRows], [mig.completedRows, mig.historyRows]);
+  const nk = K.plan({ task: cf([K1]), ...v284, history: { ...v284.history, rows: [hr(null, "x", "ก", "Done", day(1))] }, today: day(5) });
+  ck("แถว History ที่รหัสว่าง ไม่หายเงียบ", nk.historyRows.length, 1);
 });
 
 run("⑧ แบ่งงาน", () => {
@@ -280,12 +316,12 @@ run("⑧ แบ่งงาน", () => {
 });
 
 run("⑨ ตัวเลขสรุป", () => {
-  const p = mk([t("A", "x"), t("B"), t("N", "x"), t("R", "x")], [o("A", "x", "ก", null), o("B", null, "ก", null), o("R", "x", "ข", "Re-App."), o("P", CWR, "ข", CWR), o("Q", "x", "ข", "Done"), o("S", "x", "ข", "Re-App."), o("H", null, "ค", "Done")]);
+  const p = mk([t("A", "x"), t("B"), t("N", "x"), t("R", "x")], [o("A", "x", "ก", null), o("B", null, "ก", null), o("R", "x", "ข", "Re-App."), o("P", CWR, "ข", CWR), o("Q", "x", "ข", "Done"), o("S", "x", "ข", "Re-App."), o("U", null, "ข", null), o("H", null, "ค", "Done")], { completed: { header: TH, rows: ["Q", "S", "U"].map((c) => t(c)) } });
   const r = K.report(p, p.draftRows, ["ง"]);
   ck("ชีต ReviewCompleted", r.open, { total: 4, new: 1, Remark: 2, [NONE]: 1, "Re-Approved": 1 });
-  ck("ชีต Completed", r.closed, { total: 3, new: 0, [CWR]: 1, Done: 1, "Re-Approved": 1 });
+  ck("ชีต Completed นับ No Rejected Reason ด้วย ผลรวมย่อยเท่ายอด", r.closed, { total: 4, new: 0, [CWR]: 1, Done: 1, "Re-Approved": 1, [NONE]: 1 });
   ck("ไฟล์", r.file, { moved: 1, history: 1 });
-  ck("รายคน", r.people.map((x) => [x.name, x.new, x.open, x.Remark, x[NONE], x["Re-Approved"], x.closed]), [["ก", 0, 2, 1, 1, 0, 0], ["ข", 0, 1, 0, 0, 1, 3], ["ง", 0, 0, 0, 0, 0, 0]]);
+  ck("รายคน", r.people.map((x) => [x.name, x.new, x.open, x.Remark, x[NONE], x["Re-Approved"], x.closed]), [["ก", 0, 2, 1, 1, 0, 0], ["ข", 0, 1, 0, 0, 1, 4], ["ง", 0, 0, 0, 0, 0, 0]]);
   const x = K.crosstab(p.draftHeader, p.draftRows, ["Assign", SUBMIT_IN]);
   ck("ตารางไขว้ หัว เฉพาะสถานะที่มี", x.cols, ["Re-Approved", "Remark", NONE]);
   ck("ตารางไขว้ แถวรวม", x.rows.at(-1), ["Grand Total", 1, 2, 1, 4]);
@@ -313,6 +349,14 @@ run("⑪ PivotTable มีคอลัมน์ Status CPA และหน้า
   const y = PV.pivotXml(spec);
   ck("ไม่ส่ง colCol ได้แบบเดิม", [/axisCol|colFields/.test(y.table), /firstDataRow="1"/.test(y.table), /ref="A1:B6"/.test(y.table)], [false, true, true]);
 });
+
+// พี่ปอนด์ 30/12/2026: สีหัวชีตสรุปต้องเหมือน Template ของหน้า Draft ; ไฟล์ไม่มี theme แล้ว Excel ใช้ชุดสีของเครื่อง หัวฟ้าเข้มกว่า
+{
+  const { buildTemplate } = await import("../completedcontract-cpa/reviewbook.js");
+  const JZ = (await import("module")).createRequire(import.meta.url)("../vendor/jszip.min.js");
+  const z = await JZ.loadAsync(await (await buildTemplate()).arrayBuffer()), rd = (f) => (z.file(f) ? z.file(f).async("string") : "");
+  ck("ไฟล์ผลมีชุดสีเดียวกับ Template หน้า Draft", [/<a:accent1><a:srgbClr val="4F81BD"\/>/.test(await rd("xl/theme/theme1.xml")), /theme\/theme1\.xml/.test(await rd("xl/_rels/workbook.xml.rels")), /\/xl\/theme\/theme1\.xml/.test(await rd("[Content_Types].xml"))], [true, true, true]);
+}
 
 console.log(`\n${F.length ? "❌" : "✅"} ผ่าน ${pass} ตก ${F.length}`);
 if (F.length) { console.log(F.map((x) => "  ❌ " + x).join("\n")); process.exit(1); }

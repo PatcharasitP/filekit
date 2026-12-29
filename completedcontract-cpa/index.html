@@ -22,7 +22,7 @@
   <header class="top">
     <div>
       <h1>CPA Completed Contract</h1>
-      <p>Waiting Review Completed และ Completed</p>
+      <p>ชนงานวันนี้กับไฟล์รอบก่อน (Waiting Review Completed / Completed) แล้วแบ่งงานใหม่ให้ทีม</p>
     </div>
     <nav class="swap" aria-label="สลับหน้า"><a href="../draftcontract-cpa/">Draft Contract</a><span aria-current="page">Completed Contract</span></nav>
   </header>
@@ -32,17 +32,17 @@
     <div class="drops">
       <label class="drop" id="dropReview">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v7M9.5 15.5 12 18l2.5-2.5"/></svg>
-        <span class="t">taskList (Waiting Review Completed Contract)</span>
-        <span class="h">งานที่รอตรวจ โหลดจาก SMT วันนี้</span>
+        <span class="t">taskList.csv<br>(Waiting Review Completed)</span>
+        <span class="h">ไฟล์ที่โหลดจาก SMT วันนี้</span>
         <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
         <span class="f" data-file></span>
         <input type="file" accept=".csv,.xlsx,.xls,text/csv" aria-label="เลือกไฟล์ taskList ขั้น Waiting Review Completed Contract">
       </label>
       <label class="drop locked" id="dropDone" aria-disabled="true">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v7M9.5 15.5 12 18l2.5-2.5"/></svg>
-        <span class="t">taskList (Completed)</span>
-        <span class="h">ไม่บังคับ งานที่จบแล้ว โหลดจาก SMT วันนี้</span>
-        <span class="h2" id="doneHint">ใส่ taskList Review ก่อน</span>
+        <span class="t">taskList.csv<br>(Completed)</span>
+        <span class="h">ไม่บังคับ ไฟล์ที่โหลดจาก SMT วันนี้</span>
+        <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
         <span class="f" data-file></span>
         <button type="button" class="off" id="doneOff" hidden>เอาออก</button>
         <input type="file" accept=".csv,.xlsx,.xls,text/csv" aria-label="เลือกไฟล์ taskList ขั้น Completed ไม่บังคับ" disabled>
@@ -50,7 +50,7 @@
       <label class="drop" id="dropPrev">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v7M9.5 15.5 12 18l2.5-2.5"/></svg>
         <span class="t">completedContract.xlsx</span>
-        <span class="h">ไฟล์รอบก่อน ยังไม่มีใช้ Template</span>
+        <span class="h">ไฟล์รอบก่อน</span>
         <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
         <span class="f" data-file></span>
         <input type="file" accept=".xlsx,.xls,.csv" aria-label="เลือกไฟล์ completedContract รอบก่อน">

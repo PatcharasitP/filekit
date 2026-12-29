@@ -9,8 +9,9 @@
 .tbl.per td.num,.tbl.per th.num{white-space:nowrap}
 /* ช่อง Completed ล็อกจนกว่าไฟล์ Review จะอ่านผ่าน */
 .drop.locked,.drop.locked input{cursor:not-allowed}
+.drop.locked input{pointer-events:none} /* ให้คลิกถึงกรอบ จะได้บอกว่าต้องใส่ Review ก่อน */
 .drop.locked{background:#eef1f5;border-color:#d5dbe5}
 .drop.locked .ic{stroke:#8a94a6}
 .drop.locked .t{color:var(--muted)}
-.drop.locked .h2{display:block;color:var(--ink);font-weight:600}
+.drop.locked .h2{display:block}
 .drop .off{position:absolute;top:14px;right:14px;z-index:1;padding:4px 12px;font-size:13px;border-radius:8px}

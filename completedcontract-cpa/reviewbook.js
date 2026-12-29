@@ -1,4 +1,4 @@
-// เนื้อไฟล์ผลของหน้า CPA Completed Contract : 6 ชีต Template และไฟล์ Error ไม่แตะ DOM node เรียกตรงได้
+// เนื้อไฟล์ผลของหน้า CPA Completed Contract : 7 ชีต Template และไฟล์ Error ไม่แตะ DOM node เรียกตรงได้
 import * as K from "./reviewkit.js";
 import { pivotXml, tableOk } from "../draftcontract-cpa/pivot.js";
 import { writeWorkbook, S as XS, DATE_FMT_ID } from "../src/xlsxstream.js";
@@ -39,13 +39,13 @@ function pivotSheet(name, src, tname, rowCols, no) {
 }
 const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 function book(H, rows, completedRows, HH, historyRows) {
-  const main = dataSheet(SHEETS.main, H, rows, true), hist = dataSheet(SHEETS.history, HH, historyRows, false);
-  const sum1 = pivotSheet(SHEETS.sumMain, main, "tblReviewCompleted", [COL.assign, SUBMIT_IN], 1), sum2 = pivotSheet(SHEETS.sumHistory, hist, "tblHistory", [COL.submit, COL.assign], 2);
-  return [main, sum1, dataSheet(SHEETS.completed, H, completedRows, true), hist, sum2, { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(HH), cols: HELP_COLS }];
+  const main = dataSheet(SHEETS.main, H, rows, true), done = dataSheet(SHEETS.completed, H, completedRows, true), hist = dataSheet(SHEETS.history, HH, historyRows, false);
+  const sum1 = pivotSheet(SHEETS.sumMain, main, "tblReviewCompleted", [COL.assign, SUBMIT_IN], 1), sum2 = pivotSheet(SHEETS.sumCompleted, done, "tblCompleted", [COL.assign, SUBMIT_IN], 2), sum3 = pivotSheet(SHEETS.sumHistory, hist, "tblHistory", [COL.submit, COL.assign], 3);
+  return [main, sum1, done, sum2, hist, sum3, { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(HH), cols: HELP_COLS }];
 }
 
-export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, p.completedRows, p.historyHeader, p.historyRows), { onProgress });
-export const buildTemplate = () => writeWorkbook(book(K.TEMPLATE_HEAD, [], [], [...K.TEMPLATE_HEAD, COL.moved, COL.round], []));
+export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, p.completedRows, p.historyHeader, p.historyRows), { onProgress, theme: true });
+export const buildTemplate = () => writeWorkbook(book(K.TEMPLATE_HEAD, [], [], [...K.TEMPLATE_HEAD, COL.moved, COL.round], []), { theme: true });
 /** ไฟล์ Error = ทุกชีตที่อ่านจากไฟล์นั้น แถวเดิมที่เลขแถวเดิม ต่อด้วยคอลัมน์ ERROR ; ต้องครบทุกชีต แก้แล้วใส่กลับข้อมูลชีตอื่นจะได้ไม่หาย */
 export function buildErrors(sheets) {
   const out = sheets.map(({ name, header, rows, rowNos, check }) => {
@@ -58,5 +58,5 @@ export function buildErrors(sheets) {
     });
     return { name, header: H, rows: lines, cols: [...widths(header, rows), 60], headStyles: H.map((h) => (h === "ERROR" ? XS.need : tone(h))), errCells: err, autofilter: true };
   });
-  return writeWorkbook([...out, { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(sheets[0].header), cols: HELP_COLS }]);
+  return writeWorkbook([...out, { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(sheets[0].header), cols: HELP_COLS }], { theme: true });
 }

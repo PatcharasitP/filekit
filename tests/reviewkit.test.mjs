@@ -318,10 +318,10 @@ run("⑧ แบ่งงาน", () => {
 run("⑨ ตัวเลขสรุป", () => {
   const p = mk([t("A", "x"), t("B"), t("N", "x"), t("R", "x")], [o("A", "x", "ก", null), o("B", null, "ก", null), o("R", "x", "ข", "Re-App."), o("P", CWR, "ข", CWR), o("Q", "x", "ข", "Done"), o("S", "x", "ข", "Re-App."), o("U", null, "ข", null), o("H", null, "ค", "Done")], { completed: { header: TH, rows: ["Q", "S", "U"].map((c) => t(c)) } });
   const r = K.report(p, p.draftRows, ["ง"]);
-  ck("ชีต ReviewCompleted", r.open, { total: 4, new: 1, Remark: 2, [NONE]: 1, "Re-Approved": 1 });
+  ck("ชีต ReviewCompleted", r.open, { total: 4, new: 1, old: 3, done: 3, pending: 1, Remark: 2, Done: 0, "Re-Approved": 1 });
   ck("ชีต Completed นับ No Rejected Reason ด้วย ผลรวมย่อยเท่ายอด", r.closed, { total: 4, new: 0, [CWR]: 1, Done: 1, "Re-Approved": 1, [NONE]: 1 });
   ck("ไฟล์", r.file, { moved: 1, history: 1 });
-  ck("รายคน", r.people.map((x) => [x.name, x.new, x.open, x.Remark, x[NONE], x["Re-Approved"], x.closed]), [["ก", 0, 2, 1, 1, 0, 0], ["ข", 0, 1, 0, 0, 1, 4], ["ง", 0, 0, 0, 0, 0, 0]]);
+  ck("รายคน", r.people.map((x) => [x.name, x.new, x.open, x.done, x.pending, x.closed]), [["ก", 0, 2, 1, 1, 0], ["ข", 0, 1, 1, 0, 4], ["ง", 0, 0, 0, 0, 0]]);
   const x = K.crosstab(p.draftHeader, p.draftRows, ["Assign", SUBMIT_IN]);
   ck("ตารางไขว้ หัว เฉพาะสถานะที่มี", x.cols, ["Re-Approved", "Remark", NONE]);
   ck("ตารางไขว้ แถวรวม", x.rows.at(-1), ["Grand Total", 1, 2, 1, 4]);
@@ -367,6 +367,13 @@ run("⑪ PivotTable มีคอลัมน์ Status CPA และหน้า
   ck("SMT มีข้อความใหม่ กลับเป็น CWR ใช้ข้อความใหม่", f({ reason: old, done: "ลายเซ็นผิด " + old }), { status: K.STATUS_CPA[0], reason: "ลายเซ็นผิด " + old });
   ck("Done ที่เว็บใส่ตอนออกจาก Review ไม่นับว่าคนเลือก", K.closedStatus({ old: "Done", reason: "ขาดเอกสาร", done: "ขาดเอกสาร" }).status, K.STATUS_CPA[0]);
 }
+
+run("⑪ Done ที่คนเลือกในชีต ReviewCompleted (พี่ปอนด์ 30/12/2026 ตรวจแล้วไม่ติดอะไรแต่ยังคาอยู่ในกล่อง)", () => {
+  const p = mk([t("A"), t("B", "x"), t("C")], [o("A", null, "ก", "Done"), o("B", null, "ก", "Done"), o("C", null, "ก", null)]);
+  ck("ไม่มี Rejected Reason คง Done , มีเมื่อไหร่กลับเป็น Remark , ไม่ได้เลือกยังเป็นยังไม่ทำ", [st(p, "A"), st(p, "B"), st(p, "C")], ["Done", "Remark", NONE]);
+  const r = K.report(p, p.draftRows);
+  ck("Done นับเป็นทำแล้ว", [r.open.done, r.open.pending, r.open.Done], [2, 1, 1]);
+});
 
 console.log(`\n${F.length ? "❌" : "✅"} ผ่าน ${pass} ตก ${F.length}`);
 if (F.length) { console.log(F.map((x) => "  ❌ " + x).join("\n")); process.exit(1); }

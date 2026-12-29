@@ -57,7 +57,8 @@ export function normStatus(v) {
 }
 
 /** สถานะของแถวที่ยังอยู่ใน Review */
-const openStatus = (reason, old) => (old === REAPP ? REAPP : real(reasonKind(reason)) ? REMARK : NONE);
+// picked = แถวมาจากชีต ReviewCompleted : Done ที่คนเลือกคือตรวจแล้วไม่ติดอะไรแต่ยังคาอยู่ในกล่อง คงไว้จนกว่าจะมี Rejected Reason (พี่ปอนด์ 30/12/2026)
+const openStatus = (reason, old, picked) => (old === REAPP ? REAPP : real(reasonKind(reason)) ? REMARK : picked && old === DONE ? DONE : NONE);
 /** แถวที่ไม่อยู่ใน Review แล้ว: old = Status เดิม , reason = ข้อความเดิม , done = ข้อความในไฟล์ Completed (undefined = ไม่อยู่ใน Completed)
  *  คืน { status, reason }
  *  ‼️ ห้ามแก้ข้อความใน Rejected Reason (พี่ปอนด์สั่ง 29/12/2026) แม้มีแต่วันที่กับชื่อหรือสะกดผิด ปรับแค่ Status CPA */
@@ -261,7 +262,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
         if (list.length > 1) conflicts.push({ code: String(out[iKey]).trim(), at: rows.length, col: H[c], values: list.map(({ v, rows: at }) => ({ v, rows: at })), used: out[c] });
       }
       }
-    out[iStatus] = openStatus(out[iReason], out[iStatus]);
+    out[iStatus] = openStatus(out[iReason], out[iStatus], !!own);
     const kind = !mine ? "new" : out[ix.assign] == null ? "noassign" : "found";
     if (kind === "new" || (kind === "noassign" && assignBlank)) toAssign.push(rows.length);
     status.push(kind);
@@ -358,20 +359,20 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
 /** ตัวเลขชุดเดียวของการ์ด ตารางรายคน และรูป: open = ชีต ReviewCompleted , closed = ชีต Completed ; names = ชื่อที่ต้องขึ้นแม้ไม่มีงาน */
 export function report(p, rows, names = []) {
   const { ix } = p;
-  const open = { total: 0, new: 0, [REMARK]: 0, [NONE]: 0, [REAPP]: 0 };
+  const open = { total: 0, new: 0, old: 0, done: 0, pending: 0, [REMARK]: 0, [DONE]: 0, [REAPP]: 0 }; // แบบหน้า Draft: ทำแล้ว = มีผลตรวจ , ยังไม่ทำ = No Rejected Reason
   const closed = { total: 0, new: p.stats.added, [CWR]: 0, [DONE]: 0, [REAPP]: 0, [NONE]: 0 };
   const per = new Map();
-  const person = (name) => { if (!per.has(name)) per.set(name, { name, new: 0, open: 0, [REMARK]: 0, [NONE]: 0, [REAPP]: 0, closed: 0 }); return per.get(name); };
+  const person = (name) => { if (!per.has(name)) per.set(name, { name, new: 0, open: 0, done: 0, pending: 0, closed: 0 }); return per.get(name); };
   [...rows, ...p.completedRows].forEach((r, i) => {
     const out = i >= rows.length, g = out ? closed : open, st = r[ix.status];
     g.total++;
-    g[st] = (g[st] || 0) + 1;
-    if (p.status[i] === "new") open.new++;
+    const box = st === NONE ? "pending" : "done";
+    if (out) g[st] = (g[st] || 0) + 1; else { g[box]++; if (box === "done") g[st] = (g[st] || 0) + 1; g[p.status[i] === "new" ? "new" : "old"]++; }
     if (isBlank(r[ix.assign])) return;
     const o = person(String(r[ix.assign]).trim());
     if (out) { o.closed++; return; }
     o.open++;
-    o[st]++;
+    o[box]++;
     if (p.status[i] === "new") o.new++;
   });
   for (const n of names) if (!isBlank(n)) person(String(n).trim());
@@ -419,7 +420,7 @@ const HELP = {
   [COL.assign]: ["No", "Text", "Name"],
   [REASON]: ["No", "Text, the web copies it from taskList. Name and date without any text counts as no reason", null],
   [DQM]: ["No", `${DATE_T} or 0`, "02/12/2026"],
-  [COL.status]: ["No", `List (${STATUS_CPA.join(", ")}). The web fills it. Choose ${REAPP} by hand and the web keeps it`, REAPP],
+  [COL.status]: ["No", `List (${STATUS_CPA.join(", ")}). The web fills it. Choose ${REAPP} or ${DONE} by hand and the web keeps it. A new Rejected Reason turns ${DONE} back`, REAPP],
   [COL.submit]: ["No", `${DATE_T}, filled by hand`, "03/12/2026"],
   [COL.mail]: ["No", `${DATE_T}, filled by hand`, "03/12/2026"],
   [COL.dateAssign]: ["No", `${DATE_T}, the web fills it`, "02/12/2026"],

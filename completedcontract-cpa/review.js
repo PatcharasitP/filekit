@@ -223,7 +223,7 @@ function refresh() {
 }
 
 /* ── หน้าจอ ─────────────────────────────────────────────── */
-const CARDS = [["total", "แถวใน taskList (Waiting Review Completed)", ""], ["new", "งานใหม่", "new"], [NONE, NONE, ""], [REAPP, REAPP, ""], [REMARK, REMARK, "warn"]]; // สีแดงขวาสุดแบบหน้า Draft (พี่ปอนด์ 30/12/2026)
+const CARDS = [["total", "แถวใน taskList (Waiting Review Completed)", ""], ["new", "งานใหม่", "new"], ["old", "งานเก่า", ""], ["done", "ทำแล้ว", "ok"], ["pending", "งานที่ยังไม่ทำ", "warn"]]; // ชุดเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026)
 const splitLabel = (l) => l.split(/ (?=\()/); // วงเล็บขึ้นบรรทัดใหม่ทั้งก้อน
 const cardLabel = (l) => (l.includes(" (") ? el("span", {}, ...splitLabel(l).flatMap((s, i) => [i ? " " : null, el("span", { class: "part" }, s)]).filter(Boolean)) : l);
 const closedText = (c) => [CWR, DONE, REAPP, NONE].filter((s) => c[s]).map((s) => `${s} ${fmt(c[s])}`).join(", ");
@@ -233,8 +233,8 @@ function renderSummary() {
   const rep = report();
   const chip = (cls, n, l, small) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l, small ? el("small", {}, small) : null));
   $("#chips").replaceChildren(...[
-    el("div", { class: "group" }, el("div", { class: "gl" }, "งานที่รอตรวจ"), el("div", { class: "chips" }, ...CARDS.map(([k, l, cls]) => chip(cls, rep.open[k], cardLabel(l))))),
-    el("div", { class: "group solo" }, el("div", { class: "gl" }, "ออกจาก Review แล้ว"), el("div", { class: "chips" },
+    el("div", { class: "group" }, el("div", { class: "gl" }, "งาน"), el("div", { class: "chips" }, ...CARDS.map(([k, l, cls]) => chip(cls, rep.open[k], cardLabel(l))))),
+    el("div", { class: "group solo" }, el("div", { class: "gl" }, "ประวัติ"), el("div", { class: "chips" },
       chip("", rep.closed.total, "แถวใน Completed", closedText(rep.closed)),
       chip("", rep.file.history, "แถวใน History", `ย้ายมารอบนี้ ${fmt(rep.file.moved)}`))),
     perTable(rep)].filter(Boolean));
@@ -242,7 +242,7 @@ function renderSummary() {
   $("#unused").textContent = S.p.unused.length ? `คอลัมน์ที่ไม่ได้ใช้: ${S.p.unused.join(", ")}` : "";
 }
 
-const PER = [["new", "งานใหม่", "new"], ["open", "ทั้งหมด", ""], [REMARK, REMARK, "warn"], [NONE, NONE, ""], [REAPP, REAPP, ""], ["closed", "Completed", ""]];
+const PER = [["new", "งานใหม่", "new"], ["open", "ทั้งหมด", ""], ["done", "ทำแล้ว", ""], ["pending", "ยังไม่ทำ", "warn"], ["closed", "Completed", ""]];
 function perTable(rep) {
   if (!rep.people.length) return null;
   return el("div", { class: "group" }, el("details", { class: "per", id: "perBox", open: !!S.open.per, ontoggle: (e) => { S.open.per = e.currentTarget.open; } },
@@ -397,7 +397,7 @@ async function drawDay(rep) {
   y += 28;
   text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
   y += 16;
-  const right = [0.25, 0.36, 0.49, 0.7, 0.85].map((x) => P + IN * x).concat(W - P - 16);
+  const right = [0.34, 0.5, 0.66, 0.82].map((x) => P + IN * x).concat(W - P - 16);
   rect(g, P, y, IN, ROW * (rep.people.length + 1), 12, null, C.line);
   g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
   text(g, "ชื่อ", P + 16, y + 26, { size: 14, weight: 600, color: C.muted });

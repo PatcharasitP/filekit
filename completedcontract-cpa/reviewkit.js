@@ -16,8 +16,8 @@ export { findCol, assign, override, isoDate, ceDate };
 const REASON = "Rejected Reason";
 export const SUBMIT_IN = "Submit Date from SAR to Waiting Review Completed Contract";
 export const COL = { key: "Contract Code", assign: "Assign", reason: REASON, status: "Status CPA", submit: "Submit Date CPA", mail: "Mail Sent Date", dateAssign: "Date Assign", moved: "Moved Out Date", round: "Moved Out Round" };
-export const CWR = "#Completed with Remark", DONE = "Done", REAPP = "Re-Approved", REMARK = "Remark", NONE = "No Rejected Reason";
-export const STATUS_CPA = [CWR, DONE, REAPP, REMARK, NONE];
+export const CWR = "#Completed with Remark", DONE = "Done", REAPP = "Re-Approved", REMARK = "Remark"; // ว่าง = ยังไม่ทำ แบบหน้า Draft (พี่ปอนด์ 30/12/2026 เลิกใช้ No Rejected Reason)
+export const STATUS_CPA = [CWR, DONE, REAPP, REMARK];
 export const SHEETS = { main: "ReviewCompleted", sumMain: "SummaryReviewCompleted", completed: "Completed", sumCompleted: "SummaryCompleted", history: "History", sumHistory: "SummaryHistory", help: "How to fill" };
 /* งานใน Completed ที่ไม่มีในไฟล์รอบก่อนและไม่อยู่ใน Review ดึงเข้าแบบไหน สลับที่นี่ที่เดียว
    "cwr" = เฉพาะที่มีคำ completed with remark , "none" = ไม่ดึง , "all" = ดึงทุกแถว */
@@ -53,12 +53,13 @@ const real = (kind) => kind === "text" || kind === "cwr";
 export function normStatus(v) {
   if (isBlank(v)) return null;
   const s = low(v);
+  if (s === "no rejected reason") return null; // ไฟล์ที่เว็บรุ่นก่อน v290 เขียนไว้
   return OLD_STATUS[s] || STATUS_CPA.find((x) => x.toLowerCase() === s) || String(v).trim();
 }
 
 /** สถานะของแถวที่ยังอยู่ใน Review */
 // picked = แถวมาจากชีต ReviewCompleted : Done ที่คนเลือกคือตรวจแล้วไม่ติดอะไรแต่ยังคาอยู่ในกล่อง คงไว้จนกว่าจะมี Rejected Reason (พี่ปอนด์ 30/12/2026)
-const openStatus = (reason, old, picked) => (old === REAPP ? REAPP : real(reasonKind(reason)) ? REMARK : picked && old === DONE ? DONE : NONE);
+const openStatus = (reason, old, picked) => (old === REAPP ? REAPP : real(reasonKind(reason)) ? REMARK : picked && old === DONE ? DONE : null);
 /** แถวที่ไม่อยู่ใน Review แล้ว: old = Status เดิม , reason = ข้อความเดิม , done = ข้อความในไฟล์ Completed (undefined = ไม่อยู่ใน Completed)
  *  คืน { status, reason }
  *  ‼️ ห้ามแก้ข้อความใน Rejected Reason (พี่ปอนด์สั่ง 29/12/2026) แม้มีแต่วันที่กับชื่อหรือสะกดผิด ปรับแค่ Status CPA */
@@ -71,10 +72,8 @@ export function closedStatus({ old, reason, done, closed = false }) {
   // ข้อความจริงใน Completed แปลว่าจบแบบมี remark แม้ลืมพิมพ์คำหรือพิมพ์ขาด (ทีมใส่ #Completed with Remark ทุกแถวที่เป็นแบบนี้)
   if (real(reasonKind(done))) return { status: CWR, reason: done };
   let status;
-  if (old === REAPP) status = REAPP;
-  else if (a === "cwr") status = CWR;
-  else if (old === CWR || old === DONE) status = old;
-  else status = a === "text" ? DONE : NONE;
+  if (old !== REAPP && a === "cwr") status = CWR;
+  else status = old === REMARK ? DONE : old ?? null; // หลุดจากกล่องแล้วเปลี่ยนเฉพาะ Remark เป็น Done อย่างอื่นคงเดิม รวมช่องว่าง (พี่ปอนด์สั่ง 30/12/2026)
   return { status, reason };
 }
 
@@ -312,7 +311,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     const kind = reasonKind(row[cReason]);
     if (addCompleted === "all" || (addCompleted === "cwr" && kind === "cwr")) {
       const out = doneOf(row);
-      out[iStatus] = real(kind) ? CWR : NONE;
+      out[iStatus] = real(kind) ? CWR : null;
       completedRows.push(out); added++;
     } else { notAdded++; if (kind === "text") review.push(String(row[cKey]).trim()); }
   }
@@ -359,25 +358,32 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
 /** ตัวเลขชุดเดียวของการ์ด ตารางรายคน และรูป: open = ชีต ReviewCompleted , closed = ชีต Completed ; names = ชื่อที่ต้องขึ้นแม้ไม่มีงาน */
 export function report(p, rows, names = []) {
   const { ix } = p;
-  const open = { total: 0, new: 0, old: 0, done: 0, pending: 0, [REMARK]: 0, [DONE]: 0, [REAPP]: 0 }; // แบบหน้า Draft: ทำแล้ว = มีผลตรวจ , ยังไม่ทำ = No Rejected Reason
-  const closed = { total: 0, new: p.stats.added, [CWR]: 0, [DONE]: 0, [REAPP]: 0, [NONE]: 0 };
-  const per = new Map();
-  const person = (name) => { if (!per.has(name)) per.set(name, { name, new: 0, open: 0, done: 0, pending: 0, closed: 0 }); return per.get(name); };
+  const open = { total: 0, new: 0, old: 0, done: 0, pending: 0, [REMARK]: 0, [DONE]: 0, [REAPP]: 0 }; // แบบหน้า Draft: ทำแล้ว = มีผลตรวจ , ยังไม่ทำ = Status CPA ว่าง
+  const closed = { total: 0, new: p.stats.added, old: 0, done: 0, pending: 0 }; // ใหม่ = ไม่เคยอยู่ในไฟล์รอบก่อน , ยังไม่ทำ = #Completed with Remark ยังต้องตามแก้
+  const per = new Map(), cIn = findCol(p.draftHeader, SUBMIT_IN); // งานรายคนนับเฉพาะชีต ReviewCompleted แบบหน้า Draft
+  const person = (name) => { if (!per.has(name)) per.set(name, { name, new: 0, open: 0, done: 0, pending: 0, byDay: new Map() }); return per.get(name); };
   [...rows, ...p.completedRows].forEach((r, i) => {
     const out = i >= rows.length, g = out ? closed : open, st = r[ix.status];
     g.total++;
-    const box = st === NONE ? "pending" : "done";
-    if (out) g[st] = (g[st] || 0) + 1; else { g[box]++; if (box === "done") g[st] = (g[st] || 0) + 1; g[p.status[i] === "new" ? "new" : "old"]++; }
-    if (isBlank(r[ix.assign])) return;
+    const box = isBlank(st) || (out && st === CWR) ? "pending" : "done";
+    g[box]++;
+    if (!out) { if (box === "done") g[st] = (g[st] || 0) + 1; g[p.status[i] === "new" ? "new" : "old"]++; }
+    if (out || isBlank(r[ix.assign])) return;
     const o = person(String(r[ix.assign]).trim());
-    if (out) { o.closed++; return; }
     o.open++;
     o[box]++;
     if (p.status[i] === "new") o.new++;
+    if (box === "pending") { // วันที่เข้า Review ของงานที่ยังไม่ทำ (พี่ปอนด์ 30/12/2026)
+      const v = cIn >= 0 ? r[cIn] : null, day = v instanceof Date && !Number.isNaN(v.getTime()) ? new Date(v.getFullYear(), v.getMonth(), v.getDate()) : null;
+      const k = day ? day.getTime() : Infinity, x = o.byDay.get(k) || { day, n: 0 };
+      x.n++; o.byDay.set(k, x);
+    }
   });
+  closed.old = closed.total - closed.new;
   for (const n of names) if (!isBlank(n)) person(String(n).trim());
+  for (const o of per.values()) { o.days = [...o.byDay].sort((a, b) => a[0] - b[0]).map(([, x]) => x); delete o.byDay; }
   return { date: p.today, open, closed, file: { moved: p.stats.moved, history: p.historyRows.length },
-    people: [...per.values()].sort((a, b) => b.open - a.open || b.closed - a.closed || a.name.localeCompare(b.name, "th")) };
+    people: [...per.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, "th")) };
 }
 
 export const GRAND = "Grand Total", BLANK = "(blank)";

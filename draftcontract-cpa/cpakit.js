@@ -134,7 +134,7 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
   // เรียงแบบ Template ตั้งแต่ตรงนี้ ให้ตรงกับไฟล์ที่เขียนออกไป วันถัดไป History เดิมหัวตรงกันพอดี ใช้แถวเดิมได้ไม่ต้องคัดลอก (ล้านแถว)
   const tOrder = templateOrder(historyHeader);
   historyHeader.splice(0, historyHeader.length, ...tOrder.map((i) => historyHeader[i]));
-  const movedCol = findCol(historyHeader, COL.moved), roundCol = findCol(historyHeader, COL.round), hKey = findCol(historyHeader, COL.key);
+  const movedCol = findCol(historyHeader, COL.moved), roundCol = findCol(historyHeader, COL.round), hKey = findCol(historyHeader, COL.key), hStatus = findCol(historyHeader, COL.status);
   const historyRows = [];
   let moved = 0, keptHistory = 0;
   for (const src of ordered) {
@@ -152,7 +152,11 @@ export function plan({ task, draft, history = null, today, assignBlank = false }
       const out = new Array(historyHeader.length).fill(null);
       map.forEach((j, c) => { if (j >= 0) out[j] = row[c] ?? null; });
       for (const [c, j] of alias) if (isBlank(out[j]) && !isBlank(row[c])) out[j] = row[c];
-      if (src.rank === 0) { out[movedCol] = today; moved++; } else keptHistory++;
+      if (src.rank === 0) {
+        out[movedCol] = today; moved++;
+        // หลุดจากกล่องแล้วเปลี่ยนเฉพาะ Remark เป็น Done อย่างอื่นคงเดิม รวมช่องว่าง (พี่ปอนด์สั่ง 30/12/2026)
+        if (hStatus >= 0 && String(out[hStatus] ?? "").trim().toLowerCase() === "remark") out[hStatus] = "Done";
+      } else keptHistory++;
       historyRows.push(out);
     }
   }

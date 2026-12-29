@@ -1,11 +1,8 @@
 /* ส่วนที่ต่างจากหน้า Draft Contract เท่านั้น ที่เหลือใช้ ../draftcontract-cpa/cpa.css */
 .drops{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:900px){.drops{grid-template-columns:1fr}}
-.opt{display:inline-flex;align-items:center;gap:8px;margin:14px 0 0;font-size:14px;color:var(--ink);cursor:pointer}
-.opt input{width:18px;height:18px;margin:0;accent-color:var(--blue)}
 /* ชีต Completed กับ History เป็นแถบเล็ก การ์ดใหญ่มีแค่งานใน ReviewCompleted */
 .group.solo .chips{gap:8px}
-.group.solo .chip .l small{font-size:13px;color:var(--faint);margin-left:8px}
 .tbl.per td.num,.tbl.per th.num{white-space:nowrap}
 /* ช่อง Completed ล็อกจนกว่าไฟล์ Review จะอ่านผ่าน */
 .drop.locked,.drop.locked input{cursor:not-allowed}
@@ -21,3 +18,4 @@
 .drop .off:hover{background:rgba(27,35,51,.08);color:var(--red)}
 .drop .off:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .chip .part{display:inline-block}
+@media (max-width:900px){#tbl th .part+.part{display:none}} /* จอแคบเหลือ Row in taskList */

@@ -28,7 +28,7 @@ URL = fkui.BASE + "/completedcontract-cpa/"  # ฐาน URL มาจาก FK_
 IN = "Submit Date from SAR to Waiting Review Completed Contract"
 HEAD = ["Contract Code", "Location Id", "Old Location Id", "Start Date", "End Date", "Created Date", "Subcontractor", "Mentor", "ContractDocument", "Head DQM Date", "Remark",
         "Cancelled Reason", "Submit Date from SAR to Waiting Review Legal SMT", "Submit Date to Draft", IN, "Rejected Date", "Rejected By", "Rejected Reason"]
-CWR, NONE = "#Completed with Remark", "No Rejected Reason"
+CWR, NONE = "#Completed with Remark", None
 STAMP = "\t(28/12/26 09:24:17, Some One)"
 NEWC = "แก้แล้ว #complete with Ramark (28/12/26 09:00:00, Some One)"
 code = lambda c: f"ZZX{c}-2026-C001-0001"
@@ -111,8 +111,12 @@ def short(v):
     return v[3:].split("-")[0]
 
 
-def cards(page):
-    return dict(zip(page.locator("#chips .chip .l").evaluate_all("e => e.map(x => x.firstChild.textContent)"), page.locator("#chips .chip .n").all_inner_texts()))
+def closed(page):
+    return page.locator("#chips .group").nth(1).locator(".chip .n").all_inner_texts()
+
+
+def cards(page):  # การ์ดชุดบน กับแถวเดี่ยว ; ชุด Completed ใช้ closed()
+    return dict(zip(page.locator("#chips .group:first-child .chip .l, #chips .solo .chip .l").evaluate_all("e => e.map(x => x.firstChild.textContent)"), page.locator("#chips .group:first-child .chip .n, #chips .solo .chip .n").all_inner_texts()))
 
 
 with sync_playwright() as pw:
@@ -227,7 +231,7 @@ with sync_playwright() as pw:
     ck("ไฟล์ Completed ที่แนบไว้อ่านไม่ผ่าน ไม่คำนวณจนกว่าจะแก้หรือเอาออก", page.is_visible("#s2"), False)
     page.click("#doneOff")
     page.wait_for_selector("#s2:not([hidden])", timeout=10000)
-    ck("ไม่ใส่ Completed: ชีต Completed มีเฉพาะ CWR ที่เหลือรอที่ History ค่า 0 ไม่โชว์", (cards(page)["แถวใน Completed"], cards(page)["แถวใน History"], page.locator("#chips .solo .chip small").all_inner_texts()), ("1", "4", ["#Completed with Remark 1", "ย้ายมารอบนี้ 4"]))
+    ck("ไม่ใส่ Completed: ชีต Completed มีเฉพาะ CWR ที่เหลือรอที่ History ค่า 0 ไม่โชว์", (closed(page), cards(page)["แถวใน History"]), (["1", "0", "1", "0", "1"], "4"))
     _, no_done = download(page)
     ck("โหลดไฟล์ผลได้โดยไม่มี Completed", [(short(r["Contract Code"]), r["Status CPA"]) for r in rows_of(openpyxl.load_workbook(no_done)["Completed"])[1]], [("P3", CWR)])
     put(page, "#dropPrev", no_done)
@@ -241,19 +245,19 @@ with sync_playwright() as pw:
     ck("ใส่ Review ใหม่ผ่าน Completed ที่แนบไว้ยังอยู่", (lock()[0], page.locator("#dropDone.done").count(), page.is_visible("#s2")), (False, 1, True))
     put(page, "#dropPrev", PREV)
     ck("ข้อความผิดหายไป", page.is_visible("#err"), False)
-    ck("หัวกลุ่มการ์ด (พี่ปอนด์ 30/12/2026)", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])
+    ck("หัวกลุ่มการ์ด (พี่ปอนด์ 30/12/2026)", page.locator("#chips .group .gl").all_inner_texts(), ["งาน", "งานใน Completed", "ประวัติ", "งานรายคน"])
     ck("การ์ดชุดเดียวกับหน้า Draft สีแดงขวาสุดคืองานที่ยังไม่ทำ", (page.locator("#chips .group").first.locator(".chip .l").all_inner_texts()[1:], page.locator("#chips .group").first.locator(".chip").last.get_attribute("class")), (["งานใหม่", "งานเก่า", "ทำแล้ว", "งานที่ยังไม่ทำ"], "chip warn"))
-    ck("หัวตารางงานรายคน", page.locator("#perBox th").all_text_contents(), ["ชื่อ", "งานใหม่", "ทั้งหมด", "ทำแล้ว", "ยังไม่ทำ", "Completed"])
-    ck("การ์ด", cards(page), {"แถวใน taskList (Waiting Review Completed)": "7", "งานใหม่": "2", "งานเก่า": "5", "ทำแล้ว": "4", "งานที่ยังไม่ทำ": "3", "แถวใน Completed": "5", "แถวใน History": "1"})
-    ck("แยกสถานะของชีต Completed", page.locator("#chips .solo .chip small").all_inner_texts(), ["#Completed with Remark 3, Done 2", "ย้ายมารอบนี้ 1"])
-    ck("ขั้น 02 มีแค่ การ์ด 5 ใบ Completed History งานรายคน ไม่มีข้อความอธิบาย (พี่ปอนด์ 29/12/2026)", page.evaluate("() => [...document.querySelector('#s2').children].map(e => e.id || e.className).concat([...document.querySelectorAll('#s2 .gl')].map(e => e.textContent))"), ["step", "chips", "งาน", "ประวัติ", "งานรายคน"])
-    ck("ค่าเริ่มต้นไม่แบ่งงานเก่าที่ไม่มีชื่อ ปล่อยว่างไว้ (พี่ปอนด์ 30/12/2026)", (page.is_checked("#oldBlank"), page.inner_text("#share em")), (False, "งานใหม่ 2 งาน แบ่งเป็น"))
-    page.check("#oldBlank")
-    ck("ติ๊กแล้วแบ่งงานใหม่กับงานเก่าที่ไม่มีชื่อ", page.inner_text("#share em"), "งานใหม่ 2 งาน กับงานเก่าที่ยังไม่มีชื่อ 1 งาน แบ่งเป็น")
+    ck("หัวตารางงานรายคน", page.locator("#perBox th").all_text_contents(), ["ชื่อ", "งานใหม่", "งานทั้งหมด", "ยังไม่ทำ", "วันที่เข้า ReviewCompleted"])
+    ck("ป้ายวันที่ของแต่ละคนรวมแล้วเท่ายังไม่ทำ", page.evaluate("""() => [...document.querySelectorAll('#perBox tbody tr')].map((r) => { const d = [...r.querySelectorAll('.dchip')]; return d.length > 0 === +r.cells[3].textContent > 0 && d.reduce((a, x) => a + parseInt(x.querySelector('b').textContent), 0) === +r.cells[3].textContent && d.every((x) => /^(\\d\\d\\/\\d\\d\\/\\d{4}|ไม่มีวันที่เข้า ReviewCompleted) \\d+ งาน$/.test(x.textContent)); })"""), [True] * page.locator("#perBox tbody tr").count())
+    ck("การ์ด", cards(page), {"แถวใน taskList (Waiting Review Completed)": "7", "งานใหม่": "2", "งานเก่า": "5", "ทำแล้ว": "4", "งานที่ยังไม่ทำ": "3", "แถวใน History": "1"})
+    ck("การ์ดชุด Completed แถว ใหม่ เก่า ทำแล้ว ยังไม่ทำ (พี่ปอนด์ 30/12/2026)", (closed(page), page.locator("#chips .group").nth(1).locator(".chip .l").all_inner_texts()), (["5", "1", "4", "2", "3"], ["แถวใน Completed", "งานใหม่", "งานเก่า", "ทำแล้ว", "งานที่ยังไม่ทำ"]))
+    ck("แถว History เขียนแค่ แถวใน History (พี่ปอนด์ 30/12/2026)", page.locator("#chips .solo .chip .l").all_inner_texts(), ["แถวใน History"])
+    ck("ขั้น 02 มีแค่ การ์ดสองชุด History งานรายคน ไม่มีข้อความอธิบาย (พี่ปอนด์ 29/12/2026)", page.evaluate("() => [...document.querySelector('#s2').children].map(e => e.id || e.className).concat([...document.querySelectorAll('#s2 .gl')].map(e => e.textContent))"), ["step", "chips", "งาน", "งานใน Completed", "ประวัติ", "งานรายคน"])
+    ck("ไม่มีช่องติ๊กแบ่งงานเก่า แบ่งเฉพาะงานใหม่ (พี่ปอนด์ 30/12/2026)", (page.locator("#s3 input[type=checkbox]:not(#people input)").count(), page.inner_text("#share em"), page.inner_text("#tblCnt")), (0, "งานใหม่ 2 งาน แบ่งเป็น", "2 งาน"))
     ck("รายชื่อคน", sorted(page.locator("#people input").evaluate_all("e => e.map(x => x.value)")), ["สอง", "หนึ่ง"])
     page.fill("#newName", "สาม"); page.click("#addName")
-    ck("หัวคอลัมน์แรกบอกว่าเป็นแถวใน Excel", page.locator("#tbl thead th").first.inner_text(), "แถวใน Excel")
-    ck("ตารางงานรายสัญญา: ใหม่ กับไม่มีชื่อ", [short(t) for t in page.locator("#tbl td.code").all_inner_texts()], ["A3", "N1", "N2"])
+    ck("หัวคอลัมน์แรกบอกว่าเป็นแถวไหนใน taskList บรรทัดเดียว", (page.locator("#tbl thead th").first.inner_text(), page.locator("#tbl thead th").first.evaluate("e => e.getBoundingClientRect().height < 42")), ("Row in taskList (Waiting Review Completed)", True))
+    ck("ตารางงานรายสัญญา: เฉพาะงานใหม่", [short(t) for t in page.locator("#tbl td.code").all_inner_texts()], ["N1", "N2"])
     page.locator("#tbl tbody tr").nth(0).locator("select").select_option("สาม")
     page.evaluate("document.querySelector('#perBox').open = true")
     page.screenshot(path=str(SHOTS / "01_full_desktop.png"), full_page=True)
@@ -272,10 +276,10 @@ with sync_playwright() as pw:
     m = {short(r["Contract Code"]): r for r in main}
     ck("ข้อความวันที่กับชื่อคงต้นฉบับ", m["A5"]["Rejected Reason"], STAMP)
     ck("ข้อความหลายบรรทัดใช้ของ taskList วันนี้", re.sub(r"_x000D_|\r", "", m["A1"]["Rejected Reason"]), "ขาดเอกสาร\nบรรทัดสอง")
-    ck("ค่าที่คนกรอก", (m["A1"]["Assign"], m["A1"]["Submit Date CPA"], m["A4"]["Mail Sent Date"], m["A2"]["Assign"], m["A3"]["Assign"]), ("หนึ่ง", dt.datetime(2026, 12, 5), dt.datetime(2026, 12, 22), "หนึ่ง", "สาม"))
+    ck("ค่าที่คนกรอก", (m["A1"]["Assign"], m["A1"]["Submit Date CPA"], m["A4"]["Mail Sent Date"], m["A2"]["Assign"], m["A3"]["Assign"]), ("หนึ่ง", dt.datetime(2026, 12, 5), dt.datetime(2026, 12, 22), "หนึ่ง", None))
     ck("พ.ศ. เป็น ค.ศ.", (m["A1"]["Start Date"], m["A1"]["End Date"]), (dt.datetime(2026, 3, 1), dt.datetime(2028, 2, 29)))
-    ck("ทุกแถวใน ReviewCompleted มีชื่อ", [r["Assign"] is not None for r in main], [True] * 7)
-    ck("Date Assign เฉพาะที่ได้ชื่อวันนี้", [k for k, r in m.items() if r["Date Assign"]], ["A3", "N1", "N2"])
+    ck("งานใหม่มีชื่อครบ งานเก่าที่ไม่มีชื่อคงว่าง", [short(r["Contract Code"]) for r in main if r["Assign"] is None], ["A3"])
+    ck("Date Assign เฉพาะที่ได้ชื่อวันนี้", [k for k, r in m.items() if r["Date Assign"]], ["N1", "N2"])
     h2, comp = rows_of(w["Completed"])
     ck("Completed หัวเดียวกัน รหัส สถานะ Assign", (h2 == h, [(short(r["Contract Code"]), r["Status CPA"], r["Assign"]) for r in comp]), (True, [("P1", CWR, "หนึ่ง"), ("P2", "Done", "หนึ่ง"), ("P3", CWR, "สอง"), ("H1", "Done", "สอง"), ("D1", CWR, None)]))
     ck("ข้อความจาก Completed ไม่แก้คำสะกด , ข้อความเดิมไม่ถูกวันที่กับชื่อทับ", (comp[0]["Rejected Reason"], comp[1]["Rejected Reason"]), (NEWC, "ขาดเอกสาร"))
@@ -283,15 +287,15 @@ with sync_playwright() as pw:
     ck("History", (h3[-2:], [(short(r["Contract Code"]), r["Status CPA"], r["Moved Out Date"].date(), r["Moved Out Round"]) for r in hist]), (["Moved Out Date", "Moved Out Round"], [("H2", NONE, TODAY, 1)]))
     for sh in ("ReviewCompleted", "Completed"):
         dv = [v for v in w[sh].data_validations.dataValidation if v.type == "list"]
-        ck(f"dropdown 5 ค่าในชีต {sh}", [v.formula1 for v in dv], ['"' + ",".join([CWR, "Done", "Re-Approved", "Remark", NONE]) + '"'])
+        ck(f"dropdown 4 ค่าในชีต {sh}", [v.formula1 for v in dv], ['"' + ",".join([CWR, "Done", "Re-Approved", "Remark"]) + '"'])
     z = zipfile.ZipFile(out)
     ck("PivotTable 3 ตัว Table 3 ตัว", (len([n for n in z.namelist() if re.match(r"xl/pivotTables/pivotTable\d", n)]), len([n for n in z.namelist() if n.startswith("xl/tables/")])), (3, 3))
     s1 = [[c.value for c in r] for r in w["SummaryReviewCompleted"].iter_rows()]
-    ck("สรุป: หัว และแถวรวมนับเฉพาะ ReviewCompleted", (s1[1], s1[-1]), (["Assign / " + IN, "Re-Approved", "Remark", NONE, "Grand Total"], ["Grand Total", 1, 3, 3, 7]))
+    ck("สรุป: หัว และแถวรวมนับเฉพาะ ReviewCompleted", (s1[1], s1[-1]), (["Assign / " + IN, "Re-Approved", "Remark", "(blank)", "Grand Total"], ["Grand Total", 1, 3, 3, 7]))
     sc = [[c.value for c in r] for r in w["SummaryCompleted"].iter_rows()]
     ck("สรุป Completed แกนเดียวกับ SummaryReviewCompleted", (sc[1], sc[-1]), (["Assign / " + IN, CWR, "Done", "Grand Total"], ["Grand Total", 3, 2, 5]))
     s2 = [[c.value for c in r] for r in w["SummaryHistory"].iter_rows()]
-    ck("สรุป History", (s2[1], s2[-1]), (["Submit Date CPA / Assign", NONE, "Grand Total"], ["Grand Total", 1, 1]))
+    ck("สรุป History", (s2[1], s2[-1]), (["Submit Date CPA / Assign", "(blank)", "Grand Total"], ["Grand Total", 1, 1]))
 
     print("\n━━ ④ รอบถัดไป ━━")
     w["ReviewCompleted"].cell([short(r["Contract Code"]) for r in main].index("A1") + 2, h.index("Status CPA") + 1, "Re-Approved")
@@ -299,7 +303,7 @@ with sync_playwright() as pw:
     w.save(again)
     put(page, "#dropPrev", out)
     page.wait_for_selector("#s2:not([hidden])")
-    ck("ใส่ไฟล์ผลกลับ ตัวเลขเท่าเดิม ไม่มีงานใหม่ ไม่ย้ายเพิ่ม", (cards(page), page.locator("#chips .solo .chip small").all_inner_texts()[1]), ({"แถวใน taskList (Waiting Review Completed)": "7", "งานใหม่": "0", "งานเก่า": "7", "ทำแล้ว": "4", "งานที่ยังไม่ทำ": "3", "แถวใน Completed": "5", "แถวใน History": "1"}, "ย้ายมารอบนี้ 0"))
+    ck("ใส่ไฟล์ผลกลับ ตัวเลขเท่าเดิม ไม่มีงานใหม่ ไม่ย้ายเพิ่ม", (cards(page), closed(page)), ({"แถวใน taskList (Waiting Review Completed)": "7", "งานใหม่": "0", "งานเก่า": "7", "ทำแล้ว": "4", "งานที่ยังไม่ทำ": "3", "แถวใน History": "1"}, ["5", "0", "5", "2", "3"]))
     _, out2 = download(page)
     w2 = openpyxl.load_workbook(out2)
     for sh in ("ReviewCompleted", "Completed", "History", "SummaryReviewCompleted", "SummaryCompleted", "SummaryHistory"):
@@ -320,7 +324,7 @@ with sync_playwright() as pw:
     tw = openpyxl.load_workbook(tp)
     ck("Template ชีตและหัวเหมือนไฟล์ผล", (tn, tw.sheetnames == w.sheetnames, [c.value for c in tw["ReviewCompleted"][1]] == h), ("completedContract Template.xlsx", True, True))
     put(page, "#dropPrev", tp)
-    ck("ใช้ Template เปล่าเป็นไฟล์รอบก่อนได้", (page.is_visible("#err"), cards(page)["งานใหม่"], cards(page)["แถวใน Completed"]), (False, "7", "2"))
+    ck("ใช้ Template เปล่าเป็นไฟล์รอบก่อนได้", (page.is_visible("#err"), cards(page)["งานใหม่"], closed(page)[0]), (False, "7", "2"))
     put(page, "#dropPrev", PREV)
     iname, ip = download(page, "#img")
     ck("รูปสรุป", (iname, ip.read_bytes()[:4]), (f"completedContract {TODAY:%d-%m-%Y}.png", b"\x89PNG"))

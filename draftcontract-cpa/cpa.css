@@ -194,4 +194,4 @@ header.top{display:flex;align-items:flex-start;justify-content:space-between;gap
 .swap a:hover{background:var(--blue-soft)}
 .swap a:focus-visible{outline:2px solid var(--blue);outline-offset:-3px;border-radius:9px}
 @media (max-width:640px){header.top{flex-direction:column}.swap{align-self:stretch}.swap>*{flex:1;text-align:center;padding:8px 10px}}
-@media (max-width:640px){#tbl th:first-child{white-space:normal;min-width:44px}} /* แถวใน Excel ขึ้นสองบรรทัดบนมือถือ */
+@media (max-width:640px){#tbl th:first-child{white-space:normal;min-width:44px}} /* Row in taskList ขึ้นสองบรรทัดบนมือถือ */

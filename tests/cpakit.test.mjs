@@ -174,6 +174,17 @@ run("งานเก่าที่ Assign ว่างกับงานให�
   ck("งานเก่าที่ได้ชื่อจากการแบ่ง Status CPA เดิมไม่หาย", need("assign")(pb, ["ปีม"], 1).rows[0].slice(3, 6), ["ปีม", TODAY, "Back to Draft"]);
 });
 
+run("หลุดจากกล่อง Draft แล้ว เปลี่ยนเป็น Done เฉพาะ Remark อย่างอื่นคงเดิม (พี่ปอนด์ 30/12/2026)", () => {
+  const list = ["Remark", " remark ", null, "Reject", "Cancel", "Done"], col = DRAFT_HEAD.indexOf("Status CPA");
+  const row = (c, s) => { const x = new Array(DRAFT_HEAD.length).fill(null); x[0] = c; x[DRAFT_HEAD.indexOf("Assign")] = "ก"; x[col] = s; return x; };
+  const draft = { name: "Draft", header: DRAFT_HEAD, rows: [...list.map((s, i) => row(code("Q", i), s)), row(code("IN", 1), "Remark")] };
+  const history = { name: "History", header: [...DRAFT_HEAD, "Moved Out Date"], rows: [[...row(code("OLD", 1), "Remark"), d(2026, 12, 4)]] };
+  const p = need("plan")({ task: { header: TASK_HEAD, rows: [TASK_HEAD.map((h) => (h === "Contract Code" ? code("IN", 1) : null))] }, draft, history, today: TODAY, assignBlank: true });
+  const at = p.historyHeader.indexOf("Status CPA"), of = (c) => p.historyRows.find((r) => r[0] === c)[at];
+  ck("แถวที่เพิ่งหลุดกล่อง", list.map((_, i) => of(code("Q", i))), ["Done", "Done", null, "Reject", "Cancel", "Done"]);
+  ck("ยังอยู่ในกล่องคง Remark , แถวเก่าใน History ไม่แตะ", [p.draftRows[0][p.draftHeader.indexOf("Status CPA")], of(code("OLD", 1))], ["Remark", "Remark"]);
+});
+
 run("ไฟล์รุ่นเก่าที่มี Remark CPA ไม่ส่งต่อคอลัมน์นี้ทั้ง Draft และ History (พี่ปอนด์ 04/12/2026)", () => {
   const p = need("plan")({ task, draft, history, today: TODAY });
   ck("ไม่มี Remark CPA ในหัว Draft และ History", [p.draftHeader.includes("Remark CPA"), p.historyHeader.includes("Remark CPA")], [false, false]);

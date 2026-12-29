@@ -8,7 +8,7 @@ import { buildFile, buildTemplate, buildErrors } from "./reviewbook.js";
 import { smartDecode } from "../src/thai.js";
 import { assertSheetBytes } from "../src/filetype.js";
 
-const { COL, CWR, DONE, REAPP, REMARK, NONE, findCol } = K;
+const { COL, findCol } = K;
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -29,7 +29,7 @@ const blank = (v) => v == null || String(v).trim() === "";
 const STORE = "cpa.review.people.v1";
 const FILES = { review: "taskList.csv (Waiting Review Completed)", completed: "taskList.csv (Completed)", prev: "ไฟล์รอบก่อน" };
 
-const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, base: null, res: null, sel: null, handles: {}, oldBlank: false, open: {}, tblQ: {} };
+const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, base: null, res: null, sel: null, handles: {}, open: {}, tblQ: {} };
 
 /* ── อ่านไฟล์ ─────────────────────────────────────────────── */
 const NUM = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
@@ -188,7 +188,7 @@ const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.g
 function compute() {
   S.p = null; S.res = null;
   if (!S.task || !S.src || S.doneBad) return; // ไฟล์ Completed ไม่บังคับ แต่แนบแล้วอ่านไม่ผ่านต้องแก้หรือเอาออกก่อน ไม่งั้นคนใช้เข้าใจว่าเทียบแล้ว
-  S.p = K.plan({ task: S.task, completed: S.completed, ...S.src, today: today(), assignBlank: S.oldBlank });
+  S.p = K.plan({ task: S.task, completed: S.completed, ...S.src, today: today() });
 }
 // ชื่อจากไฟล์ขึ้นเฉพาะคนที่มีงานในชีต ReviewCompleted , ชื่อที่พิมพ์เพิ่มขึ้นเสมอ (แบบหน้า Draft)
 function fileNames() {
@@ -226,30 +226,38 @@ function refresh() {
 const CARDS = [["total", "แถวใน taskList (Waiting Review Completed)", ""], ["new", "งานใหม่", "new"], ["old", "งานเก่า", ""], ["done", "ทำแล้ว", "ok"], ["pending", "งานที่ยังไม่ทำ", "warn"]]; // ชุดเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026)
 const splitLabel = (l) => l.split(/ (?=\()/); // วงเล็บขึ้นบรรทัดใหม่ทั้งก้อน
 const cardLabel = (l) => (l.includes(" (") ? el("span", {}, ...splitLabel(l).flatMap((s, i) => [i ? " " : null, el("span", { class: "part" }, s)]).filter(Boolean)) : l);
-const closedText = (c) => [CWR, DONE, REAPP, NONE].filter((s) => c[s]).map((s) => `${s} ${fmt(c[s])}`).join(", ");
+const DONE_CARDS = [["total", "แถวใน Completed", ""], ...CARDS.slice(1)];
 const report = () => K.report(S.p, S.res ? S.res.rows : S.p.draftRows, people());
 
 function renderSummary() {
   const rep = report();
-  const chip = (cls, n, l, small) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l, small ? el("small", {}, small) : null));
+  const chip = (cls, n, l) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l));
   $("#chips").replaceChildren(...[
-    el("div", { class: "group" }, el("div", { class: "gl" }, "งาน"), el("div", { class: "chips" }, ...CARDS.map(([k, l, cls]) => chip(cls, rep.open[k], cardLabel(l))))),
+    ...[["งาน", CARDS, rep.open], ["งานใน Completed", DONE_CARDS, rep.closed]].map(([h, list, n]) => el("div", { class: "group" }, el("div", { class: "gl" }, h), el("div", { class: "chips" }, ...list.map(([k, l, cls]) => chip(cls, n[k], cardLabel(l)))))),
     el("div", { class: "group solo" }, el("div", { class: "gl" }, "ประวัติ"), el("div", { class: "chips" },
-      chip("", rep.closed.total, "แถวใน Completed", closedText(rep.closed)),
-      chip("", rep.file.history, "แถวใน History", `ย้ายมารอบนี้ ${fmt(rep.file.moved)}`))),
+      chip("", rep.file.history, "แถวใน History"))),
     perTable(rep)].filter(Boolean));
   $("#unused").hidden = !S.p.unused.length;
   $("#unused").textContent = S.p.unused.length ? `คอลัมน์ที่ไม่ได้ใช้: ${S.p.unused.join(", ")}` : "";
 }
 
-const PER = [["new", "งานใหม่", "new"], ["open", "ทั้งหมด", ""], ["done", "ทำแล้ว", ""], ["pending", "ยังไม่ทำ", "warn"], ["closed", "Completed", ""]];
+// ตารางเดียวกับหน้า Draft (พี่ปอนด์ 30/12/2026) วันเก่าก่อน เกินที่โชว์กดปุ่ม +N วัน จำคนที่กางไว้ใน S.dayAll
+const PER = [["new", "งานใหม่", "new"], ["open", "งานทั้งหมด", ""], ["pending", "ยังไม่ทำ", "warn"]], DAY_HEAD = "วันที่เข้า ReviewCompleted";
+const dayText = (x) => (x.day ? dmy(x.day) : `ไม่มี${DAY_HEAD}`);
+const dayMax = () => (innerWidth >= 1100 ? 6 : 3);
+function dayCell(o) {
+  const all = (S.dayAll ||= new Set()), max = dayMax(), open = all.has(o.name);
+  const more = o.days.length > max ? el("button", { type: "button", class: "dmore", "aria-expanded": String(open), onclick: () => { if (open) all.delete(o.name); else all.add(o.name); renderSummary(); } }, open ? "ย่อ" : `+${fmt(o.days.length - max)} วัน`) : null;
+  const chips = (open ? o.days : o.days.slice(0, max)).map((x) => el("span", { class: "dchip" }, dayText(x), " ", el("b", {}, `${fmt(x.n)} งาน`)));
+  return el("td", { class: "days" }, ...[...chips, more].filter(Boolean).flatMap((n, i) => (i ? [" ", n] : [n])));
+}
 function perTable(rep) {
   if (!rep.people.length) return null;
   return el("div", { class: "group" }, el("details", { class: "per", id: "perBox", open: !!S.open.per, ontoggle: (e) => { S.open.per = e.currentTarget.open; } },
     el("summary", {}, el("span", { class: "gl" }, "งานรายคน"), el("span", { class: "cnt" }, ` ${fmt(rep.people.length)} คน`)),
     el("div", { class: "wrap" }, el("table", { class: "tbl per" },
-      el("thead", {}, el("tr", {}, el("th", {}, "ชื่อ"), ...PER.map(([, h]) => el("th", { class: "num" }, h)))),
-      el("tbody", {}, ...rep.people.map((o) => el("tr", {}, el("td", {}, o.name), ...PER.map(([k, , cls]) => el("td", { class: "num" + (o[k] && cls ? " " + cls : "") }, fmt(o[k]))))))))));
+      el("thead", {}, el("tr", {}, el("th", {}, "ชื่อ"), ...PER.map(([, h]) => el("th", { class: "num" }, h)), el("th", { class: "days" }, DAY_HEAD))),
+      el("tbody", {}, ...rep.people.map((o) => el("tr", {}, el("td", {}, o.name), ...PER.map(([k, , cls]) => el("td", { class: "num" + (o[k] && cls ? " " + cls : "") }, fmt(o[k]))), dayCell(o))))))));
 }
 
 function renderPeople() {
@@ -275,23 +283,20 @@ function removeName(name) {
 
 function renderShare() {
   const st = S.p.stats, box = $("#share");
-  $("#oldOpt").hidden = !st.noassign;
-  $("#oldBlank").checked = S.oldBlank;
-  $("#oldText").textContent = `แบ่งงานเก่าที่ยังไม่มีชื่อด้วย ${fmt(st.noassign)} งาน`;
   const list = S.p.toAssign;
-  if (!list.length) { box.replaceChildren(el("em", {}, "วันนี้ไม่มีงานที่ต้องแบ่ง")); return; }
-  const oldN = list.length - st.new, what = [st.new ? `งานใหม่ ${fmt(st.new)} งาน` : null, oldN ? `งานเก่าที่ยังไม่มีชื่อ ${fmt(oldN)} งาน` : null].filter(Boolean).join(" กับ");
+  if (!list.length) { box.replaceChildren(el("em", {}, "วันนี้ไม่มีงานใหม่")); return; }
+  const what = `งานใหม่ ${fmt(st.new)} งาน`; // งานเก่าที่ไม่มีชื่อปล่อยว่างไว้ (พี่ปอนด์ 30/12/2026)
   if (!chosen().length) { box.replaceChildren(el("span", {}, `มี${what} ติ๊กชื่อคนอย่างน้อย 1 คน`)); return; }
   const cnt = {};
   for (const i of list) { const a = S.res.rows[i][S.p.ix.assign]; if (!blank(a)) cnt[a] = (cnt[a] || 0) + 1; }
   box.replaceChildren(el("em", {}, `${what} แบ่งเป็น`), ...Object.entries(cnt).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "th")).map(([n, c]) => el("span", {}, el("b", {}, n), ` ${fmt(c)} งาน`)));
 }
 
-/* ตารางเลือกชื่อเอง: งานใหม่ และงานเก่าที่ยังไม่มีชื่อ */
+/* ตารางเลือกชื่อเอง เฉพาะงานใหม่ เลขจะได้ตรงกับการ์ดงานใหม่ (พี่ปอนด์ 30/12/2026) */
 const OPEN_MAX = 20, SHOW_MAX = 1000;
 function renderTable() {
   const p = S.p, kc = findCol(p.draftHeader, COL.key), lc = findCol(p.draftHeader, "Location Id");
-  const show = p.draftRows.map((_, i) => i).filter((i) => p.status[i] !== "found" || i in S.overrides);
+  const show = p.draftRows.map((_, i) => i).filter((i) => p.status[i] === "new");
   const box = $("#tblBox"), tbl = $("#tbl");
   box.hidden = !show.length;
   if (!show.length) { tbl.replaceChildren(); return; }
@@ -299,7 +304,7 @@ function renderTable() {
   $("#tblCnt").textContent = `${fmt(show.length)} งาน`;
   if (!box.open) { tbl.replaceChildren(); return; } // พับอยู่ไม่ต้องสร้างแถว
   const names = people();
-  const cols = [["n", "แถวใน Excel"], ["code", COL.key], ...(lc >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
+  const cols = [["n", "Row in taskList (Waiting Review Completed)"], ["code", COL.key], ...(lc >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
   const valOf = (i, k) => { const r = S.res.rows[i]; return k === "n" ? String(i + 2) : k === "code" ? String(r[kc] ?? "") : k === "loc" ? String(r[lc] ?? "") : blank(r[p.ix.assign]) ? "(ว่าง)" : String(r[p.ix.assign]); };
   const cls = (k) => (k === "loc" || k === "code" ? { class: k } : {});
   const tbody = el("tbody");
@@ -318,7 +323,7 @@ function renderTable() {
     tbody.replaceChildren(...body);
   };
   draw();
-  tbl.replaceChildren(el("thead", {}, el("tr", {}, ...cols.map(([k, h]) => el("th", k === "loc" ? cls(k) : {}, h))),
+  tbl.replaceChildren(el("thead", {}, el("tr", {}, ...cols.map(([k, h]) => el("th", k === "loc" ? cls(k) : {}, cardLabel(h)))),
     el("tr", { class: "q" }, ...cols.map(([k, h]) => el("th", k === "loc" ? cls(k) : {}, el("input", { type: "search", value: S.tblQ[k] || "", placeholder: "ค้นหา", "aria-label": `ค้นหา ${h}`, oninput: (e) => { S.tblQ[k] = e.target.value; draw(); } }))))), tbody);
 }
 // เลือกชื่อในตารางเองแล้วคนนั้นยังไม่ได้ติ๊ก ติ๊กให้ตาม ไม่แบ่งใหม่ทั้งชุด
@@ -367,7 +372,16 @@ function text(g, s, x, y, { size: z = 16, weight = 400, color = C.ink, align = "
 }
 async function drawDay(rep) {
   await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 16px "FK Sarabun"`)));
-  const W = 1040, P = 40, IN = W - P * 2, ROW = 40, H = 96 + 112 + 2 * 56 + 60 + ROW * (rep.people.length + 1) + 64;
+  const W = 1040, P = 40, IN = W - P * 2, ROW = 40;
+  // ป้ายวันที่ตัดบรรทัดจนครบทุกวัน (รูปกดไม่ได้) จัดก่อนวาดเพราะต้องรู้ความสูงรูป แบบหน้า Draft
+  const DX = P + IN * 0.56, DW = W - P - 16 - DX, CH = 26, CG = 6, mg = document.createElement("canvas").getContext("2d");
+  const wide = (s, w) => { mg.font = `${w} 13px ${FONT}`; return mg.measureText(s).width; };
+  const lay = rep.people.map((o) => {
+    let cx = 0, ln = 0;
+    const at = o.days.map((x) => { const lead = dayText(x) + " ", n = `${fmt(x.n)} งาน`, lw = wide(lead, 400), w = lw + wide(n, 700) + 20; if (cx && cx + w > DW) { cx = 0; ln++; } const q = { lead, n, lw, w, cx, ln }; cx += w + CG; return q; });
+    return { at, h: Math.max(ROW, (ln + 1) * (CH + CG) + 14 - CG) };
+  });
+  const TH = ROW + lay.reduce((a, l) => a + l.h, 0), H = 96 + 2 * 108 + 56 + 64 + TH + 64;
   const cv = document.createElement("canvas");
   cv.width = W * 2; cv.height = H * 2;
   const g = cv.getContext("2d");
@@ -378,36 +392,43 @@ async function drawDay(rep) {
   text(g, `สรุปวันที่ ${dmy(rep.date)}`, W - P, 68, { size: 18, weight: 600, color: C.muted, align: "right" });
   let y = 96;
   const gap = 12, cw = (IN - gap * 4) / 5;
-  CARDS.forEach(([k, l, cls], i) => {
-    const x = P + i * (cw + gap), warn = cls === "warn";
-    rect(g, x, y, cw, 92, 12, warn ? C.redSoft : C.soft, warn ? C.redLine : C.line);
-    text(g, fmt(rep.open[k]), x + 16, y + 46, { size: 30, weight: 700, color: warn ? C.red : cls === "new" ? C.blue : C.ink });
-    const parts = splitLabel(l);
-    if (parts.length === 1) text(g, l, x + 16, y + 74, { size: 14, color: C.muted });
-    else parts.forEach((s, j) => text(g, s, x + 16, y + 66 + j * 16, { size: 12, color: C.muted }));
-  });
-  y += 92 + 16;
-  for (const [l, small, n] of [["แถวใน Completed", closedText(rep.closed), rep.closed.total], ["แถวใน History", `ย้ายมารอบนี้ ${fmt(rep.file.moved)}`, rep.file.history]]) {
-    rect(g, P, y, IN, 46, 12, C.soft, C.line);
-    text(g, l, P + 16, y + 29, { size: 16, color: C.muted });
-    text(g, small, P + 160, y + 29, { size: 14, color: C.muted });
-    text(g, fmt(n), W - P - 16, y + 30, { size: 20, weight: 700, align: "right" });
-    y += 56;
+  for (const [list, n] of [[CARDS, rep.open], [DONE_CARDS, rep.closed]]) {
+    list.forEach(([k, l, cls], i) => {
+      const x = P + i * (cw + gap), warn = cls === "warn";
+      rect(g, x, y, cw, 92, 12, warn ? C.redSoft : C.soft, warn ? C.redLine : C.line);
+      text(g, fmt(n[k]), x + 16, y + 46, { size: 30, weight: 700, color: warn ? C.red : cls === "new" ? C.blue : C.ink });
+      const parts = splitLabel(l);
+      if (parts.length === 1) text(g, l, x + 16, y + 74, { size: 14, color: C.muted });
+      else parts.forEach((s, j) => text(g, s, x + 16, y + 66 + j * 16, { size: 12, color: C.muted }));
+    });
+    y += 92 + 16;
   }
+  rect(g, P, y, IN, 46, 12, C.soft, C.line);
+  text(g, "แถวใน History", P + 16, y + 29, { size: 16, color: C.muted });
+  text(g, fmt(rep.file.history), W - P - 16, y + 30, { size: 20, weight: 700, align: "right" });
+  y += 56;
   y += 28;
   text(g, "งานรายคน", P, y, { size: 20, weight: 600 });
   y += 16;
-  const right = [0.34, 0.5, 0.66, 0.82].map((x) => P + IN * x).concat(W - P - 16);
-  rect(g, P, y, IN, ROW * (rep.people.length + 1), 12, null, C.line);
+  const right = [0.28, 0.41, 0.52].map((x) => P + IN * x);
+  rect(g, P, y, IN, TH, 12, null, C.line);
   g.save(); g.beginPath(); g.roundRect(P, y, IN, ROW, [12, 12, 0, 0]); g.fillStyle = C.soft; g.fill(); g.restore();
   text(g, "ชื่อ", P + 16, y + 26, { size: 14, weight: 600, color: C.muted });
   PER.forEach(([, h], i) => text(g, h, right[i], y + 26, { size: 14, weight: 600, color: C.muted, align: "right" }));
-  for (const o of rep.people) {
-    y += ROW;
+  text(g, DAY_HEAD, DX, y + 26, { size: 14, weight: 600, color: C.muted });
+  y += ROW;
+  rep.people.forEach((o, j) => {
     g.strokeStyle = C.line; g.beginPath(); g.moveTo(P, y); g.lineTo(W - P, y); g.stroke();
     text(g, o.name, P + 16, y + 26, { weight: 600 });
     PER.forEach(([k, , cls], i) => text(g, fmt(o[k]), right[i], y + 26, { align: "right", weight: o[k] && cls ? 700 : 400, color: !o[k] ? C.muted : cls === "warn" ? C.red : cls === "new" ? C.blue : C.ink }));
-  }
+    for (const c of lay[j].at) {
+      const cy = y + 7 + c.ln * (CH + CG);
+      rect(g, DX + c.cx, cy, c.w, CH, 13, C.card, C.line);
+      text(g, c.lead, DX + c.cx + 10, cy + 18, { size: 13 });
+      text(g, c.n, DX + c.cx + 10 + c.lw, cy + 18, { size: 13, weight: 700, color: C.red });
+    }
+    y += lay[j].h;
+  });
   text(g, `ไฟล์ ${K.outName(rep.date)}`, P, H - 34, { size: 13, color: C.muted });
   return new Promise((res) => cv.toBlob(res, "image/png"));
 }
@@ -498,7 +519,6 @@ const addName = () => {
 $("#addName").addEventListener("click", addName);
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 for (const id of Object.keys(CLEAR)) $(id + " .off").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); removeFile(id); });
-$("#oldBlank").addEventListener("change", (e) => { S.oldBlank = e.target.checked; const sel = new Set(chosen()); compute(); S.sel = sel; renderPeople(); redraw(); });
 $("#tblBox > summary").addEventListener("click", () => { S.open.tbl = !$("#tblBox").open; }); // คนกดเอง จำไว้
 $("#tblBox").addEventListener("toggle", () => { if ($("#tblBox").open && !$("#tbl").children.length && S.p) renderTable(); });
 $("#dl").addEventListener("click", download);

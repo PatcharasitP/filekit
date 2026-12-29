@@ -35,7 +35,7 @@
         <span class="t">taskList.csv<br>(Waiting Review Completed)</span>
         <span class="h">ไฟล์ที่โหลดจาก SMT วันนี้</span>
         <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
-        <span class="f" data-file></span>
+        <span class="fr"><span class="f" data-file></span><button type="button" class="off" id="reviewOff" title="เอาไฟล์ออก" aria-label="เอาไฟล์ออก">×</button></span>
         <input type="file" accept=".csv,.xlsx,.xls,text/csv" aria-label="เลือกไฟล์ taskList ขั้น Waiting Review Completed Contract">
       </label>
       <label class="drop locked" id="dropDone" aria-disabled="true">
@@ -43,8 +43,7 @@
         <span class="t">taskList.csv<br>(Completed)</span>
         <span class="h">ไม่บังคับ ไฟล์ที่โหลดจาก SMT วันนี้</span>
         <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
-        <span class="f" data-file></span>
-        <button type="button" class="off" id="doneOff" hidden>เอาออก</button>
+        <span class="fr"><span class="f" data-file></span><button type="button" class="off" id="doneOff" title="เอาไฟล์ออก" aria-label="เอาไฟล์ออก">×</button></span>
         <input type="file" accept=".csv,.xlsx,.xls,text/csv" aria-label="เลือกไฟล์ taskList ขั้น Completed ไม่บังคับ" disabled>
       </label>
       <label class="drop" id="dropPrev">
@@ -52,7 +51,7 @@
         <span class="t">completedContract.xlsx</span>
         <span class="h">ไฟล์รอบก่อน</span>
         <span class="h2">ลากไฟล์มาวาง หรือกดเพื่อเลือก</span>
-        <span class="f" data-file></span>
+        <span class="fr"><span class="f" data-file></span><button type="button" class="off" id="prevOff" title="เอาไฟล์ออก" aria-label="เอาไฟล์ออก">×</button></span>
         <input type="file" accept=".xlsx,.xls,.csv" aria-label="เลือกไฟล์ completedContract รอบก่อน">
       </label>
     </div>
@@ -72,7 +71,7 @@
       <input type="text" id="newName" placeholder="เพิ่มชื่อคน" aria-label="เพิ่มชื่อคน" autocomplete="off">
       <button type="button" id="addName">เพิ่ม</button>
     </div>
-    <label class="opt" id="oldOpt" hidden><input type="checkbox" id="oldBlank" checked><span id="oldText"></span></label>
+    <label class="opt" id="oldOpt" hidden><input type="checkbox" id="oldBlank"><span id="oldText"></span></label>
     <div class="share" id="share"></div>
     <details class="per" id="tblBox" hidden>
       <summary><span class="gl">งานรายสัญญา</span><span class="cnt" id="tblCnt"></span></summary>

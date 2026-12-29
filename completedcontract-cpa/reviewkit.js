@@ -61,8 +61,12 @@ const openStatus = (reason, old) => (old === REAPP ? REAPP : real(reasonKind(rea
 /** แถวที่ไม่อยู่ใน Review แล้ว: old = Status เดิม , reason = ข้อความเดิม , done = ข้อความในไฟล์ Completed (undefined = ไม่อยู่ใน Completed)
  *  คืน { status, reason }
  *  ‼️ ห้ามแก้ข้อความใน Rejected Reason (พี่ปอนด์สั่ง 29/12/2026) แม้มีแต่วันที่กับชื่อหรือสะกดผิด ปรับแค่ Status CPA */
-export function closedStatus({ old, reason, done }) {
+const flat = (v) => String(v ?? "").replace(/_x000D_/gi, " ").replace(/\s+/g, " ").trim();
+export function closedStatus({ old, reason, done, closed = false }) {
   const a = reasonKind(reason);
+  // #Completed with Remark คือรีบปิดไปก่อน ยังต้องตามแก้ (พี่ปอนด์ 30/12/2026) แก้เสร็จคนเลือก Done เอง SMT ไม่ลบข้อความให้ จึงห้ามทับจนกว่าจะมีข้อความใหม่
+  // ข้อความ completed with remark คู่กับ Done เว็บไม่เคยใส่เอง , ข้อความอื่นนับเฉพาะแถวที่อยู่ชีต Completed อยู่แล้ว
+  if (old === DONE && (a === "cwr" || (closed && a === "text")) && (!real(reasonKind(done)) || flat(done) === flat(reason))) return { status: DONE, reason };
   // ข้อความจริงใน Completed แปลว่าจบแบบมี remark แม้ลืมพิมพ์คำหรือพิมพ์ขาด (ทีมใส่ #Completed with Remark ทุกแถวที่เป็นแบบนี้)
   if (real(reasonKind(done))) return { status: CWR, reason: done };
   let status;
@@ -268,7 +272,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   const movedRows = [], completedRows = [], finals = new Set();
   const settle = (list, k) => { // คำนวณสถานะทุกแถวของรหัส แล้วตอบว่าจบหรือยัง
     const c = done.get(k);
-    for (const { out } of list) { const r = closedStatus({ old: out[iStatus], reason: out[iReason], done: c ? c.row[cReason] : undefined }); out[iStatus] = r.status; out[iReason] = r.reason; }
+    for (const { out, was } of list) { const r = closedStatus({ old: out[iStatus], reason: out[iReason], done: c ? c.row[cReason] : undefined, closed: !!was }); out[iStatus] = r.status; out[iReason] = r.reason; }
     return isFinal({ found: !!c, was: list.some((x) => x.was), statuses: list.map((x) => x.out[iStatus]) });
   };
   const leftBy = new Map();

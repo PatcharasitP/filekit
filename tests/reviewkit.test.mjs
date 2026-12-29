@@ -358,5 +358,15 @@ run("⑪ PivotTable มีคอลัมน์ Status CPA และหน้า
   ck("ไฟล์ผลมีชุดสีเดียวกับ Template หน้า Draft", [/<a:accent1><a:srgbClr val="4F81BD"\/>/.test(await rd("xl/theme/theme1.xml")), /theme\/theme1\.xml/.test(await rd("xl/_rels/workbook.xml.rels")), /\/xl\/theme\/theme1\.xml/.test(await rd("[Content_Types].xml"))], [true, true, true]);
 }
 
+// พี่ปอนด์ 30/12/2026: #Completed with Remark คือรีบปิดไปก่อน ยังต้องตามแก้ ; แก้เสร็จคนเลือก Done แล้วเว็บห้ามทับ จนกว่า SMT จะมีข้อความใหม่
+{
+  const old = "ขาดเอกสาร #Completed with Remark\t(10/11/26 14:40:37, A B)", f = (a) => K.closedStatus({ old: "Done", closed: true, ...a });
+  ck("คนเลือก Done ข้อความใน SMT เหมือนเดิม คง Done", f({ reason: old, done: old }).status, "Done");
+  ck("ต่างแค่ช่องว่างหรือขึ้นบรรทัด ยังถือว่าเหมือนเดิม", f({ reason: old, done: old.replace(" #", "\r\n#") }).status, "Done");
+  ck("เลยช่วงที่ SMT แสดงแล้ว คง Done", f({ reason: old, done: undefined }).status, "Done");
+  ck("SMT มีข้อความใหม่ กลับเป็น CWR ใช้ข้อความใหม่", f({ reason: old, done: "ลายเซ็นผิด " + old }), { status: K.STATUS_CPA[0], reason: "ลายเซ็นผิด " + old });
+  ck("Done ที่เว็บใส่ตอนออกจาก Review ไม่นับว่าคนเลือก", K.closedStatus({ old: "Done", reason: "ขาดเอกสาร", done: "ขาดเอกสาร" }).status, K.STATUS_CPA[0]);
+}
+
 console.log(`\n${F.length ? "❌" : "✅"} ผ่าน ${pass} ตก ${F.length}`);
 if (F.length) { console.log(F.map((x) => "  ❌ " + x).join("\n")); process.exit(1); }

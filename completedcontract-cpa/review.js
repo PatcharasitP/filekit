@@ -29,7 +29,7 @@ const blank = (v) => v == null || String(v).trim() === "";
 const STORE = "cpa.review.people.v1";
 const FILES = { review: "taskList.csv (Waiting Review Completed)", completed: "taskList.csv (Completed)", prev: "ไฟล์รอบก่อน" };
 
-const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, base: null, res: null, sel: null, handles: {}, oldBlank: true, open: {}, tblQ: {} };
+const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, base: null, res: null, sel: null, handles: {}, oldBlank: false, open: {}, tblQ: {} };
 
 /* ── อ่านไฟล์ ─────────────────────────────────────────────── */
 const NUM = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
@@ -116,17 +116,18 @@ const LOCKED = `ใส่ไฟล์ ${FILES.review} ก่อน แล้ว�
 function lockDone() {
   const box = $("#dropDone"), off = !S.task;
   box.classList.toggle("locked", off);
-  box.setAttribute("aria-disabled", String(off));
+  box.setAttribute("aria-disabled", String(off && !box.matches(".done, .bad"))); // มีไฟล์ค้างอยู่ปุ่มเอาออกยังต้องกดได้
   box.querySelector("input").disabled = off;
-  $("#doneOff").hidden = !(S.completed || S.doneBad);
 }
-function removeDone() {
-  const box = $("#dropDone");
-  S.completed = null; S.doneBad = false; S.overrides = {};
+/* ปุ่มเอาออกมีทุกช่อง (พี่ปอนด์ 30/12/2026) ; เอา Review ออก ช่อง Completed ล็อกอีกครั้งแต่ไฟล์ที่แนบไว้คงอยู่ */
+const CLEAR = { "#dropReview": () => { S.task = null; }, "#dropDone": () => { S.completed = null; S.doneBad = false; }, "#dropPrev": () => { S.src = null; } };
+function removeFile(id) {
+  const box = $(id);
+  CLEAR[id](); delete S.handles[id]; S.overrides = {}; S.open = {}; S.tblQ = {};
   box.classList.remove("done", "bad"); box.title = "";
   box.querySelector("[data-file]").textContent = "";
   box.querySelector("input").value = "";
-  if (S.errFrom === "#dropDone") { showErr(""); S.errFrom = null; }
+  if (S.errFrom === id) { showErr(""); S.errFrom = null; }
   refresh();
 }
 const canSave = typeof window.showOpenFilePicker === "function"; // Chrome Edge บนคอม บันทึกทับไฟล์ที่แนบได้
@@ -142,14 +143,14 @@ function setupDrop(id, onFile) {
     label.textContent = "กำลังอ่าน " + file.name;
     box.title = file.name;
     try {
-      await onFile(file);
+      const n = await onFile(file);
       box.classList.add("done");
-      label.textContent = "แนบแล้ว " + size(file.size);
+      label.textContent = `แนบแล้ว ${fmt(n)} แถว, ${size(file.size)}`;
       if (S.errFrom === id) { showErr(""); S.errFrom = null; }
     } catch (e) {
       S.errFrom = id;
       box.classList.add("bad");
-      label.textContent = e instanceof Rejected ? "" : file.name;
+      label.textContent = file.name; // กากบาทอยู่ต่อท้ายชื่อไฟล์
       if (e instanceof Rejected) showReject(e); else showErr(e.message || String(e));
     }
     refresh();
@@ -222,7 +223,9 @@ function refresh() {
 }
 
 /* ── หน้าจอ ─────────────────────────────────────────────── */
-const CARDS = [["total", "งานใน ReviewCompleted", ""], ["new", "งานใหม่", "new"], [REMARK, REMARK, "warn"], [NONE, NONE, ""], [REAPP, REAPP, ""]];
+const CARDS = [["total", "แถวใน taskList (Waiting Review Completed)", ""], ["new", "งานใหม่", "new"], [NONE, NONE, ""], [REAPP, REAPP, ""], [REMARK, REMARK, "warn"]]; // สีแดงขวาสุดแบบหน้า Draft (พี่ปอนด์ 30/12/2026)
+const splitLabel = (l) => l.split(/ (?=\()/); // วงเล็บขึ้นบรรทัดใหม่ทั้งก้อน
+const cardLabel = (l) => (l.includes(" (") ? el("span", {}, ...splitLabel(l).flatMap((s, i) => [i ? " " : null, el("span", { class: "part" }, s)]).filter(Boolean)) : l);
 const closedText = (c) => [CWR, DONE, REAPP, NONE].filter((s) => c[s]).map((s) => `${s} ${fmt(c[s])}`).join(", ");
 const report = () => K.report(S.p, S.res ? S.res.rows : S.p.draftRows, people());
 
@@ -230,7 +233,7 @@ function renderSummary() {
   const rep = report();
   const chip = (cls, n, l, small) => el("div", { class: "chip " + cls }, el("div", { class: "n" }, fmt(n)), el("div", { class: "l" }, l, small ? el("small", {}, small) : null));
   $("#chips").replaceChildren(...[
-    el("div", { class: "group" }, el("div", { class: "gl" }, "งานที่รอตรวจ"), el("div", { class: "chips" }, ...CARDS.map(([k, l, cls]) => chip(cls, rep.open[k], l)))),
+    el("div", { class: "group" }, el("div", { class: "gl" }, "งานที่รอตรวจ"), el("div", { class: "chips" }, ...CARDS.map(([k, l, cls]) => chip(cls, rep.open[k], cardLabel(l))))),
     el("div", { class: "group solo" }, el("div", { class: "gl" }, "ออกจาก Review แล้ว"), el("div", { class: "chips" },
       chip("", rep.closed.total, "แถวใน Completed", closedText(rep.closed)),
       chip("", rep.file.history, "แถวใน History", `ย้ายมารอบนี้ ${fmt(rep.file.moved)}`))),
@@ -379,7 +382,9 @@ async function drawDay(rep) {
     const x = P + i * (cw + gap), warn = cls === "warn";
     rect(g, x, y, cw, 92, 12, warn ? C.redSoft : C.soft, warn ? C.redLine : C.line);
     text(g, fmt(rep.open[k]), x + 16, y + 46, { size: 30, weight: 700, color: warn ? C.red : cls === "new" ? C.blue : C.ink });
-    text(g, l, x + 16, y + 74, { size: 14, color: C.muted });
+    const parts = splitLabel(l);
+    if (parts.length === 1) text(g, l, x + 16, y + 74, { size: 14, color: C.muted });
+    else parts.forEach((s, j) => text(g, s, x + 16, y + 66 + j * 16, { size: 12, color: C.muted }));
   });
   y += 92 + 16;
   for (const [l, small, n] of [["แถวใน Completed", closedText(rep.closed), rep.closed.total], ["แถวใน History", `ย้ายมารอบนี้ ${fmt(rep.file.moved)}`, rep.file.history]]) {
@@ -470,6 +475,7 @@ const takeTask = (kind, key) => async (f) => {
   checkAll(f.name, [[kind, t]], swap);
   S[key] = t;
   if (key === "completed") S.doneBad = false;
+  return t.rows.length;
 };
 setupDrop("#dropReview", takeTask("review", "task"));
 setupDrop("#dropDone", takeTask("completed", "completed"));
@@ -479,6 +485,7 @@ setupDrop("#dropPrev", async (f) => {
   if (wrong) throw new Error(`${f.name} เป็นไฟล์ของหน้า CPA Draft Contract ช่องนี้ต้องเป็นไฟล์ completedContract`);
   checkAll(f.name, [["prev", prev], ["prev", closed], ["history", history]]);
   S.src = { prev, closed, history };
+  return [prev, closed, history].reduce((a, s) => a + (s ? s.rows.length : 0), 0);
 });
 const addName = () => {
   const v = $("#newName").value.trim(), extra = loadExtra();
@@ -490,7 +497,7 @@ const addName = () => {
 };
 $("#addName").addEventListener("click", addName);
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
-$("#doneOff").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); removeDone(); });
+for (const id of Object.keys(CLEAR)) $(id + " .off").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); removeFile(id); });
 $("#oldBlank").addEventListener("change", (e) => { S.oldBlank = e.target.checked; const sel = new Set(chosen()); compute(); S.sel = sel; renderPeople(); redraw(); });
 $("#tblBox > summary").addEventListener("click", () => { S.open.tbl = !$("#tblBox").open; }); // คนกดเอง จำไว้
 $("#tblBox").addEventListener("toggle", () => { if ($("#tblBox").open && !$("#tbl").children.length && S.p) renderTable(); });

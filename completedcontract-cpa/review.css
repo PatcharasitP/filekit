@@ -13,5 +13,11 @@
 .drop.locked{background:#eef1f5;border-color:#d5dbe5}
 .drop.locked .ic{stroke:#8a94a6}
 .drop.locked .t{color:var(--muted)}
-.drop.locked .h2{display:block}
-.drop .off{position:absolute;top:14px;right:14px;z-index:1;padding:4px 12px;font-size:13px;border-radius:8px}
+/* กากบาทเอาไฟล์ออก ต่อท้ายคำว่า แนบแล้ว ทุกกล่อง (พี่ปอนด์ 30/12/2026) ; input คลุมทั้งกล่อง ปุ่มจึงต้องอยู่ชั้นบน */
+.drop .fr{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;min-height:32px}
+.drop .fr .f{margin:0;padding:0}
+.drop .off{display:none;position:relative;z-index:1;flex:none;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font-size:20px;font-weight:400;line-height:1;cursor:pointer}
+.drop.done .off,.drop.bad .off{display:grid}
+.drop .off:hover{background:rgba(27,35,51,.08);color:var(--red)}
+.drop .off:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.chip .part{display:inline-block}

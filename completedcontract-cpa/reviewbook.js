@@ -50,6 +50,8 @@ function book(H, rows, completedRows, HH, historyRows, jobType = []) {
 export const summaries = (...a) => book(...a).filter((s) => s.pivot);
 
 export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, res.completedRows || p.completedRows, p.historyHeader, p.historyRows, p.jobType), { onProgress, theme: true });
+/** ไฟล์แจกงานใหม่ (พี่ปอนด์ 30/12/2026) sheets = [{ name, header, rows }] ข้อมูลเท่าตารางงานรายสัญญาบนหน้า */
+export const buildNew = (sheets) => writeWorkbook(sheets.map((s) => dataSheet(s.name, s.header, s.rows, null)), { theme: true });
 export const buildTemplate = () => writeWorkbook(book(K.TEMPLATE_HEAD, [], [], [...K.TEMPLATE_HEAD, COL.moved, COL.round], []), { theme: true });
 /** ไฟล์ Error = ทุกชีตที่อ่านจากไฟล์นั้น แถวเดิมที่เลขแถวเดิม ต่อด้วยคอลัมน์ ERROR ; ต้องครบทุกชีต แก้แล้วใส่กลับข้อมูลชีตอื่นจะได้ไม่หาย */
 export function buildErrors(sheets) {

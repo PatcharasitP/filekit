@@ -443,6 +443,7 @@ export function report(p, rows, names = [], completedRows = p.completedRows) { /
 }
 
 export const outName = (d) => `completedContract ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
+export const newName = (d) => outName(d).replace(" ", " NewJobs ");
 export const TEMPLATE_HEAD = buildHeader(TASK_COLUMNS);
 
 /* ชีต How to fill แบบเดียวกับหน้า Draft: Column , Required , Type , Example */

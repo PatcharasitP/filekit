@@ -138,7 +138,7 @@ with sync_playwright() as pw:
     ck("ตอนเริ่ม ช่อง Completed ล็อก", lock(), (True, True))
     # คำในช่องไฟล์ตามที่พี่ปอนด์กำหนด 30/12/2026
     HINT = "ลากไฟล์มาวาง หรือกดเพื่อเลือก"
-    ck("คำใต้ชื่อหน้า", page.inner_text("header.top p"), "ชนงานวันนี้กับไฟล์รอบก่อน (Waiting Review Completed / Completed) แล้วแบ่งงานใหม่ให้ทีม")
+    ck("คำใต้ชื่อหน้า", page.inner_text("header.top p"), "ชนงานวันนี้ (Waiting Review / Completed) กับไฟล์รอบก่อน แล้วแบ่งงานให้ทีม")
     ck("คำในช่องไฟล์ทั้งสามช่อง", [page.inner_text(f"{b} .t").split("\n") + [page.inner_text(f"{b} .h"), page.inner_text(f"{b} .h2")] for b in ("#dropReview", "#dropDone", "#dropPrev")],
        [["taskList.csv", "(Waiting Review Completed)", "ไฟล์ที่โหลดจาก SMT วันนี้", HINT], ["taskList.csv", "(Completed)", "ไม่บังคับ ไฟล์ที่โหลดจาก SMT วันนี้", HINT], ["completedContract.xlsx", "ไฟล์รอบก่อน", HINT]])
     bx = page.locator("#dropDone").bounding_box(); page.mouse.click(bx["x"] + 60, bx["y"] + 90); page.wait_for_timeout(300)  # เมาส์จริง ไม่บังคับผ่านตัวตรวจ
@@ -159,6 +159,8 @@ with sync_playwright() as pw:
     ck("ปุ่มเอาออกขึ้นเฉพาะช่องที่มีไฟล์", offs(), [True, False, False])
     put(page, "#dropDone", DONE_F); put(page, "#dropPrev", PREV); page.wait_for_selector("#s2:not([hidden])")
     ck("แนบครบ มีปุ่มเอาออกทั้งสามช่อง", offs(), [True, True, True])
+    tall = lambda: [round(page.locator(b).bounding_box()["height"], 1) for b in ("#dropReview", "#dropDone", "#dropPrev")]
+    full = tall()
     ck("บอกจำนวนแถวของไฟล์ในกล่อง (พี่ปอนด์ 30/12/2026)", [page.inner_text(f"{b} [data-file]").split(",")[0] for b in ("#dropReview", "#dropDone", "#dropPrev")],
        [f"แนบแล้ว {len(list(csv.reader(REVIEW.open(encoding='utf-8-sig')))) - 1} แถว", f"แนบแล้ว {len(list(csv.reader(DONE_F.open(encoding='utf-8-sig')))) - 1} แถว", f"แนบแล้ว {sum(1 for r in openpyxl.load_workbook(PREV).worksheets[0].iter_rows(values_only=True) if r[0] is not None and "-" in str(r[0]))} แถว"])
     ck("กากบาทอยู่แถวเดียวกับ แนบแล้ว ชิดขวาของข้อความ กดได้ถนัด", page.evaluate("""() => [...document.querySelectorAll('.drop')].map((d) => { const f = d.querySelector('[data-file]').getBoundingClientRect(), x = d.querySelector('.off'), r = x.getBoundingClientRect();
@@ -174,6 +176,7 @@ with sync_playwright() as pw:
     page.click("#dropReview .off"); page.click("#dropDone .off")
     ck("Completed ที่ล็อกอยู่เอาออกได้จริง", offs(), [False, False, True])
     page.click("#dropPrev .off"); put(page, "#dropReview", REVIEW)
+    ck("กดกากบาทแล้วกล่องสูงเท่าเดิม (พี่ปอนด์ 30/12/2026)", (tall(), page.is_visible("#dropDone .h2"), page.is_visible("#dropReview .h2")), (full, True, False))
     ck("กลับมาเหลือ Review ไฟล์เดียว ไม่มีข้อความผิดค้าง", (offs(), page.is_hidden("#err")), ([True, False, False], True))
     put(page, "#dropDone", REVIEW)
     ck("ไฟล์ Review ในช่อง Completed ต้องหยุด", "ไม่มีคำ completed with remark เลย" in page.inner_text("#err"), True)
@@ -261,7 +264,7 @@ with sync_playwright() as pw:
     ck("หัวคอลัมน์แรกบอกว่าเป็นแถวไหนใน taskList บรรทัดเดียว", (page.locator("#tbl thead th").first.inner_text(), page.locator("#tbl thead th").first.evaluate("e => e.getBoundingClientRect().height < 42")), ("Row in taskList (Waiting Review Completed)", True))
     ck("ตารางงานรายสัญญา: เฉพาะงานใหม่", [short(t) for t in page.locator("#tbl td.code").all_inner_texts()], ["N1", "N2"])
     page.locator("#tbl tbody tr").nth(0).locator("select").select_option("สาม")
-    ck("งาน #Completed with Remark มีบรรทัดแบ่งงานและตารางของตัวเอง (พี่ปอนด์ 30/12/2026)", (page.inner_text("#shareDone em"), page.inner_text("#tblDoneCnt"), page.locator("#tblDone thead tr").first.locator("th").all_inner_texts(), [short(t) for t in page.locator("#tblDone td.code").all_inner_texts()], page.locator("#tblDone tbody tr td:first-child").all_inner_texts()), ("งาน #Completed with Remark ที่ยังไม่มีชื่อ 2 งาน แบ่งเป็น", "2 งาน", ["Row in taskList (Completed)", "Contract Code", "Location Id", "Assign"], ["D1", "D3"], ["5", "7"]))
+    ck("งาน #Completed with Remark มีบรรทัดแบ่งงานและตารางของตัวเอง (พี่ปอนด์ 30/12/2026)", (page.inner_text("#shareDone em"), page.inner_text("#tblDoneCnt"), page.locator("#tblDone thead tr").first.locator("th").all_inner_texts(), [short(t) for t in page.locator("#tblDone td.code").all_inner_texts()], page.locator("#tblDone tbody tr td:first-child").all_inner_texts()), ("งานใหม่ #Completed with Remark 2 งาน แบ่งเป็น", "2 งาน", ["Row in taskList (Completed)", "Contract Code", "Location Id", "Assign"], ["D1", "D3"], ["5", "7"]))
     d3 = page.locator("#tblDone select").nth(1).input_value()
     page.locator("#tblDone select").nth(0).select_option("สาม")
     ck("เลือกชื่อเองแล้วบรรทัดแบ่งงานกับงานรายคนตามทันที แถวอื่นชื่อเดิม", (d3 != "", page.locator("#tblDone select").nth(1).input_value() == d3, "สาม 1 งาน" in page.inner_text("#shareDone"), page.evaluate("[...document.querySelectorAll('#perDone tbody tr')].some(r => r.cells[0].textContent === 'สาม' && r.cells[1].textContent === '1')"), page.locator("#perDone").inner_text().count("ไม่มีชื่อ")), (True, True, True, True, 0))
@@ -290,7 +293,8 @@ with sync_playwright() as pw:
     ck("งานใหม่มีชื่อครบ งานเก่าที่ไม่มีชื่อคงว่าง", [short(r["Contract Code"]) for r in main if r["Assign"] is None], ["A3"])
     ck("Date Assign เฉพาะที่ได้ชื่อวันนี้", [k for k, r in m.items() if r["Date Assign"]], ["N1", "N2"])
     h2, comp = rows_of(w["CompletedRemark"])
-    ck("CompletedRemark หัวเดียวกัน ว่าง = ยังไม่ทำ ไม่มีคำ #Completed with Remark ใน Status CPA (พี่ปอนด์ 30/12/2026)", (h2 == h, [(short(r["Contract Code"]), r["Status CPA"], r["Assign"]) for r in comp]), (True, [("P1", NONE, "หนึ่ง"), ("P3", "Done", "สอง"), ("D1", NONE, "สาม"), ("D3", NONE, d3)]))
+    ck("CompletedRemark หัวเดียวกัน ว่าง = ยังไม่ทำ ไม่มีคำ #Completed with Remark ใน Status CPA (พี่ปอนด์ 30/12/2026)", (h2 == h + ["Job Type"], [(short(r["Contract Code"]), r["Status CPA"], r["Assign"]) for r in comp]), (True, [("P1", NONE, "หนึ่ง"), ("P3", "Done", "สอง"), ("D1", NONE, "สาม"), ("D3", NONE, d3)]))
+    ck("Job Type ต่อจาก Date Assign กรอง Current ได้เท่าการ์ด (พี่ปอนด์ 30/12/2026)", (h2[-2:], [r["Job Type"] for r in comp], str([r["Job Type"] for r in comp].count("Current")) == closed(page)[0]), (["Date Assign", "Job Type"], ["Current", "Old", "Current", "Current"], True))
     h3, hist = rows_of(w["History"])
     ck("ข้อความจาก Completed ไม่แก้คำสะกด , ข้อความเดิมไม่ถูกวันที่กับชื่อทับ", (comp[0]["Rejected Reason"], hist[0]["Rejected Reason"]), (NEWC, "ขาดเอกสาร"))
     ck("History", (h3[-2:], [(short(r["Contract Code"]), r["Status CPA"], r["Moved Out Date"].date(), r["Moved Out Round"]) for r in hist]), (["Moved Out Date", "Moved Out Round"], [("P2", "Done", TODAY, 1), ("H1", "Done", TODAY, 1), ("H2", NONE, TODAY, 1)]))

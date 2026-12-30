@@ -288,15 +288,16 @@ function removeName(name) {
 
 /* งานที่แบ่งวันนี้: งานใหม่ใน Review กับงาน #Completed with Remark ที่ยังไม่มีชื่อ (พี่ปอนด์ 30/12/2026) หนึ่งบรรทัดกับหนึ่งตารางต่อกล่อง ; งานเก่าใน Review ที่ไม่มีชื่อปล่อยว่างไว้
    list = ลำดับงาน , row = แถวในไฟล์ผล , no = แถวใน Excel ของ taskList , set = จำชื่อที่คนเลือกเอง */
-const DONE_WHAT = "งาน #Completed with Remark ที่ยังไม่มีชื่อ";
+// ทุกงานเพิ่งเข้าวันนี้เขียน งานใหม่ เลขเท่าการ์ด (พี่ปอนด์ถาม 30/12/2026) ; มีงานเก่าที่ไม่มีชื่อปนอยู่เขียนตามจริง
+const doneWhat = () => (S.p.loose.every(({ at }) => at[0] >= S.p.completedRows.length - S.p.stats.added) ? "งานใหม่ #Completed with Remark" : "งาน #Completed with Remark ที่ยังไม่มีชื่อ");
 const BOXES = [
-  { id: "tbl", share: "#share", what: "งานใหม่", head: "Row in taskList (Waiting Review Completed)", label: "Assign แถว", list: () => S.p.toAssign, row: (i) => S.res.rows[i], no: (i) => i + 2, set: (i, v) => { S.overrides[i] = v; } },
-  { id: "tblDone", share: "#shareDone", what: DONE_WHAT, head: "Row in taskList (Completed)", label: "Assign Completed แถว", list: () => S.p.loose.map((_, j) => j), row: (j) => S.res.completedRows[S.p.loose[j].at[0]], no: (j) => S.p.loose[j].row, set: (j, v) => { S.picks[j] = v; } },
+  { id: "tbl", share: "#share", what: () => "งานใหม่", head: "Row in taskList (Waiting Review Completed)", label: "Assign แถว", list: () => S.p.toAssign, row: (i) => S.res.rows[i], no: (i) => i + 2, set: (i, v) => { S.overrides[i] = v; } },
+  { id: "tblDone", share: "#shareDone", what: doneWhat, head: "Row in taskList (Completed)", label: "Assign Completed แถว", list: () => S.p.loose.map((_, j) => j), row: (j) => S.res.completedRows[S.p.loose[j].at[0]], no: (j) => S.p.loose[j].row, set: (j, v) => { S.picks[j] = v; } },
 ];
 function renderShare() {
   const none = !chosen().length;
   for (const B of BOXES) {
-    const list = B.list(), box = $(B.share), what = `${B.what} ${fmt(list.length)} งาน`;
+    const list = B.list(), box = $(B.share), what = `${B.what()} ${fmt(list.length)} งาน`;
     box.hidden = !list.length && B.id !== "tbl";
     if (!list.length) { box.replaceChildren(el("em", {}, "วันนี้ไม่มีงานใหม่")); continue; }
     if (none) { box.replaceChildren(el("span", {}, `มี${what} ติ๊กชื่อคนอย่างน้อย 1 คน`)); continue; }

@@ -13,6 +13,9 @@
 /* กากบาทเอาไฟล์ออก ต่อท้ายคำว่า แนบแล้ว ทุกกล่อง (พี่ปอนด์ 30/12/2026) ; input คลุมทั้งกล่อง ปุ่มจึงต้องอยู่ชั้นบน */
 .drop .fr{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;min-height:32px}
 .drop .fr .f{margin:0;padding:0}
+/* คำว่า ลากไฟล์มาวาง กับชื่อไฟล์ใช้ที่เดียวกัน สูงเท่ากัน กดกากบาทแล้วกล่องไม่ยืด (พี่ปอนด์ 30/12/2026) */
+.drop .h2{display:flex;align-items:center;margin-top:auto;padding-top:6px;min-height:32px}
+.drop .fr:has(.f:empty),.drop:has(.f:not(:empty)) .h2{display:none}
 .drop .off{display:none;position:relative;z-index:1;flex:none;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font-size:20px;font-weight:400;line-height:1;cursor:pointer}
 .drop.done .off,.drop.bad .off{display:grid}
 .drop .off:hover{background:rgba(27,35,51,.08);color:var(--red)}

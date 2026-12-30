@@ -42,14 +42,14 @@ function summarySheet(name, src, tname, dateName, pick, no) {
       page: { col: st, keep, seed: STATUS_CPA }, dataCol: H.indexOf(COL.key), dataName, rowCaption: head[0], lines: 1 + sm.rows.length, dateFmt: DATE_FMT_ID, name: "Pivot" + name, cacheId: no }) };
 }
 const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
-function book(H, rows, completedRows, HH, historyRows) {
-  const main = dataSheet(SHEETS.main, H, rows, STATUS_CPA), done = dataSheet(SHEETS.completed, H, completedRows, STATUS_REMARK), hist = dataSheet(SHEETS.history, HH, historyRows, null);
+function book(H, rows, completedRows, HH, historyRows, jobType = []) {
+  const main = dataSheet(SHEETS.main, H, rows, STATUS_CPA), done = dataSheet(SHEETS.completed, [...H, COL.job], completedRows.map((r, i) => [...r, jobType[i] ?? null]), STATUS_REMARK), hist = dataSheet(SHEETS.history, HH, historyRows, null);
   return [main, summarySheet(SHEETS.sumMain, main, "tblReviewCompleted", SUBMIT_IN, "blank", 1), done, summarySheet(SHEETS.sumCompleted, done, "tblCompletedRemark", SUBMIT_IN, "blank", 2),
-    hist, summarySheet(SHEETS.sumHistory, hist, "tblHistory", COL.submit, "filled", 3), { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(HH), cols: HELP_COLS }];
+    hist, summarySheet(SHEETS.sumHistory, hist, "tblHistory", COL.submit, "filled", 3), { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows([...H, COL.job, ...HH.slice(H.length)]), cols: HELP_COLS }];
 }
 export const summaries = (...a) => book(...a).filter((s) => s.pivot);
 
-export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, res.completedRows || p.completedRows, p.historyHeader, p.historyRows), { onProgress, theme: true });
+export const buildFile = (p, res, onProgress) => writeWorkbook(book(p.draftHeader, res.rows, res.completedRows || p.completedRows, p.historyHeader, p.historyRows, p.jobType), { onProgress, theme: true });
 export const buildTemplate = () => writeWorkbook(book(K.TEMPLATE_HEAD, [], [], [...K.TEMPLATE_HEAD, COL.moved, COL.round], []), { theme: true });
 /** ไฟล์ Error = ทุกชีตที่อ่านจากไฟล์นั้น แถวเดิมที่เลขแถวเดิม ต่อด้วยคอลัมน์ ERROR ; ต้องครบทุกชีต แก้แล้วใส่กลับข้อมูลชีตอื่นจะได้ไม่หาย */
 export function buildErrors(sheets) {

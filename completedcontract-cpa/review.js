@@ -29,7 +29,7 @@ const blank = (v) => v == null || String(v).trim() === "";
 const STORE = "cpa.review.people.v1";
 const FILES = { review: "taskList.csv (Waiting Review Completed)", completed: "taskList.csv (Completed)", prev: "ไฟล์รอบก่อน" };
 
-const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, base: null, res: null, sel: null, handles: {}, open: {}, tblQ: {} };
+const S = { task: null, completed: null, doneBad: false, src: null, p: null, seed: (Date.now() % 1e9) | 0, overrides: {}, picks: {}, base: null, res: null, sel: null, handles: {}, open: {}, tblQ: {} };
 
 /* ── อ่านไฟล์ ─────────────────────────────────────────────── */
 const NUM = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
@@ -123,7 +123,7 @@ function lockDone() {
 const CLEAR = { "#dropReview": () => { S.task = null; }, "#dropDone": () => { S.completed = null; S.doneBad = false; }, "#dropPrev": () => { S.src = null; } };
 function removeFile(id) {
   const box = $(id);
-  CLEAR[id](); delete S.handles[id]; S.overrides = {}; S.open = {}; S.tblQ = {};
+  CLEAR[id](); delete S.handles[id]; S.overrides = {}; S.picks = {}; S.open = {}; S.tblQ = {};
   box.classList.remove("done", "bad"); box.title = "";
   box.querySelector("[data-file]").textContent = "";
   box.querySelector("input").value = "";
@@ -139,7 +139,7 @@ function setupDrop(id, onFile) {
     if (locked()) { showErr(LOCKED); return; }
     S.handles[id] = handle;
     box.classList.remove("done", "bad");
-    S.overrides = {}; S.open = {}; S.tblQ = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวไม่เกี่ยวกับไฟล์ใหม่
+    S.overrides = {}; S.picks = {}; S.open = {}; S.tblQ = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวไม่เกี่ยวกับไฟล์ใหม่
     label.textContent = "กำลังอ่าน " + file.name;
     box.title = file.name;
     try {
@@ -205,11 +205,11 @@ const chosen = () => [...document.querySelectorAll("#people input:checked")].map
 // keep = ใช้ผลแบ่งชุดเดิม (ตอนเลือกชื่อในตารางเอง) แถวอื่นไม่ถูกสุ่มใหม่
 function redistribute(keep = false) {
   if (!keep || !S.base) S.base = K.assign(S.p, chosen(), S.seed);
-  S.res = Object.keys(S.overrides).length ? K.override(S.p, S.base, S.overrides) : S.base;
+  S.res = { ...(Object.keys(S.overrides).length ? K.override(S.p, S.base, S.overrides) : S.base), ...K.shareLoose(S.p, S.base, keep ? S.shared : (S.shared = chosen()), S.seed, S.picks) };
   renderSummary();
   renderCounts();
 }
-function redraw() { redistribute(); renderShare(); renderTable(); renderDownload(); }
+function redraw() { redistribute(); renderShare(); renderTables(); renderDownload(); }
 function refresh() {
   lockDone();
   try { compute(); } catch (e) { S.p = null; showErr(e.message); }
@@ -227,7 +227,7 @@ const CARDS = [["total", "แถวใน taskList (Waiting Review Completed)", 
 const splitLabel = (l) => l.split(/ (?=\()/); // วงเล็บขึ้นบรรทัดใหม่ทั้งก้อน
 const cardLabel = (l) => (l.includes(" (") ? el("span", {}, ...splitLabel(l).flatMap((s, i) => [i ? " " : null, el("span", { class: "part" }, s)]).filter(Boolean)) : l);
 const DONE_CARDS = [["total", "แถวใน taskList (Completed)", ""], ...CARDS.slice(1)];
-const report = () => K.report(S.p, S.res ? S.res.rows : S.p.draftRows, people());
+const report = () => K.report(S.p, S.res ? S.res.rows : S.p.draftRows, people(), S.res ? S.res.completedRows : S.p.completedRows);
 
 function renderSummary() {
   const rep = report();
@@ -282,43 +282,52 @@ function renderCounts() {
 function removeName(name) {
   saveExtra(loadExtra().filter((n) => n !== name));
   if (S.sel) S.sel.delete(name);
-  for (const k of Object.keys(S.overrides)) if (S.overrides[k] === name) delete S.overrides[k];
+  for (const o of [S.overrides, S.picks]) for (const k of Object.keys(o)) if (o[k] === name) delete o[k];
   renderPeople(); redraw();
 }
 
+/* งานที่แบ่งวันนี้: งานใหม่ใน Review กับงาน #Completed with Remark ที่ยังไม่มีชื่อ (พี่ปอนด์ 30/12/2026) หนึ่งบรรทัดกับหนึ่งตารางต่อกล่อง ; งานเก่าใน Review ที่ไม่มีชื่อปล่อยว่างไว้
+   list = ลำดับงาน , row = แถวในไฟล์ผล , no = แถวใน Excel ของ taskList , set = จำชื่อที่คนเลือกเอง */
+const DONE_WHAT = "งาน #Completed with Remark ที่ยังไม่มีชื่อ";
+const BOXES = [
+  { id: "tbl", share: "#share", what: "งานใหม่", head: "Row in taskList (Waiting Review Completed)", label: "Assign แถว", list: () => S.p.toAssign, row: (i) => S.res.rows[i], no: (i) => i + 2, set: (i, v) => { S.overrides[i] = v; } },
+  { id: "tblDone", share: "#shareDone", what: DONE_WHAT, head: "Row in taskList (Completed)", label: "Assign Completed แถว", list: () => S.p.loose.map((_, j) => j), row: (j) => S.res.completedRows[S.p.loose[j].at[0]], no: (j) => S.p.loose[j].row, set: (j, v) => { S.picks[j] = v; } },
+];
 function renderShare() {
-  const st = S.p.stats, box = $("#share");
-  const list = S.p.toAssign;
-  if (!list.length) { box.replaceChildren(el("em", {}, "วันนี้ไม่มีงานใหม่")); return; }
-  const what = `งานใหม่ ${fmt(st.new)} งาน`; // งานเก่าที่ไม่มีชื่อปล่อยว่างไว้ (พี่ปอนด์ 30/12/2026)
-  if (!chosen().length) { box.replaceChildren(el("span", {}, `มี${what} ติ๊กชื่อคนอย่างน้อย 1 คน`)); return; }
-  const cnt = {};
-  for (const i of list) { const a = S.res.rows[i][S.p.ix.assign]; if (!blank(a)) cnt[a] = (cnt[a] || 0) + 1; }
-  box.replaceChildren(el("em", {}, `${what} แบ่งเป็น`), ...Object.entries(cnt).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "th")).map(([n, c]) => el("span", {}, el("b", {}, n), ` ${fmt(c)} งาน`)));
+  const none = !chosen().length;
+  for (const B of BOXES) {
+    const list = B.list(), box = $(B.share), what = `${B.what} ${fmt(list.length)} งาน`;
+    box.hidden = !list.length && B.id !== "tbl";
+    if (!list.length) { box.replaceChildren(el("em", {}, "วันนี้ไม่มีงานใหม่")); continue; }
+    if (none) { box.replaceChildren(el("span", {}, `มี${what} ติ๊กชื่อคนอย่างน้อย 1 คน`)); continue; }
+    const cnt = {};
+    for (const i of list) { const a = B.row(i)[S.p.ix.assign]; if (!blank(a)) cnt[a] = (cnt[a] || 0) + 1; }
+    box.replaceChildren(el("em", {}, `${what} แบ่งเป็น`), ...Object.entries(cnt).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "th")).map(([n, c]) => el("span", {}, el("b", {}, n), ` ${fmt(c)} งาน`)));
+  }
 }
 
-/* ตารางเลือกชื่อเอง เฉพาะงานใหม่ เลขจะได้ตรงกับการ์ดงานใหม่ (พี่ปอนด์ 30/12/2026) */
+/* ตารางเลือกชื่อเอง เฉพาะงานที่แบ่งวันนี้ เลขจะได้ตรงกับบรรทัดข้างบน (พี่ปอนด์ 30/12/2026) */
 const OPEN_MAX = 20, SHOW_MAX = 1000;
-function renderTable() {
+const renderTables = () => BOXES.forEach(renderTable);
+function renderTable(B) {
   const p = S.p, kc = findCol(p.draftHeader, COL.key), lc = findCol(p.draftHeader, "Location Id");
-  const show = p.draftRows.map((_, i) => i).filter((i) => p.status[i] === "new");
-  const box = $("#tblBox"), tbl = $("#tbl");
+  const show = B.list(), box = $(`#${B.id}Box`), tbl = $(`#${B.id}`), Q = (S.tblQ[B.id] ||= {});
   box.hidden = !show.length;
   if (!show.length) { tbl.replaceChildren(); return; }
-  box.open = S.open.tbl ?? show.length <= OPEN_MAX;
-  $("#tblCnt").textContent = `${fmt(show.length)} งาน`;
+  box.open = S.open[B.id] ?? show.length <= OPEN_MAX;
+  $(`#${B.id}Cnt`).textContent = `${fmt(show.length)} งาน`;
   if (!box.open) { tbl.replaceChildren(); return; } // พับอยู่ไม่ต้องสร้างแถว
   const names = people();
-  const cols = [["n", "Row in taskList (Waiting Review Completed)"], ["code", COL.key], ...(lc >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
-  const valOf = (i, k) => { const r = S.res.rows[i]; return k === "n" ? String(i + 2) : k === "code" ? String(r[kc] ?? "") : k === "loc" ? String(r[lc] ?? "") : blank(r[p.ix.assign]) ? "(ว่าง)" : String(r[p.ix.assign]); };
+  const cols = [["n", B.head], ["code", COL.key], ...(lc >= 0 ? [["loc", "Location Id"]] : []), ["who", "Assign"]];
+  const valOf = (i, k) => { const r = B.row(i); return k === "n" ? String(B.no(i)) : k === "code" ? String(r[kc] ?? "") : k === "loc" ? String(r[lc] ?? "") : blank(r[p.ix.assign]) ? "(ว่าง)" : String(r[p.ix.assign]); };
   const cls = (k) => (k === "loc" || k === "code" ? { class: k } : {});
   const tbody = el("tbody");
   const draw = () => {
-    const qs = cols.map(([k]) => [k, (S.tblQ[k] || "").trim().toLowerCase()]).filter(([, q]) => q);
+    const qs = cols.map(([k]) => [k, (Q[k] || "").trim().toLowerCase()]).filter(([, q]) => q);
     const hit = show.filter((i) => qs.every(([k, q]) => valOf(i, k).toLowerCase().includes(q)));
     const body = hit.slice(0, SHOW_MAX).map((i) => {
-      const cur = S.res.rows[i][p.ix.assign], list = [...new Set([...names, ...(blank(cur) ? [] : [String(cur)])])];
-      const sel = el("select", { "aria-label": `Assign แถว ${i + 2}`, onchange: (e) => { S.overrides[i] = e.target.value; tick(e.target.value); redistribute(true); renderShare(); renderDownload(); } },
+      const cur = B.row(i)[p.ix.assign], list = [...new Set([...names, ...(blank(cur) ? [] : [String(cur)])])];
+      const sel = el("select", { "aria-label": `${B.label} ${B.no(i)}`, onchange: (e) => { B.set(i, e.target.value); tick(e.target.value); redistribute(true); renderShare(); renderDownload(); } },
         el("option", { value: "" }, "(ว่าง)"), ...list.map((n) => el("option", { value: n, selected: n === cur }, n)));
       return el("tr", {}, ...cols.map(([k]) => el("td", cls(k), k === "who" ? sel : valOf(i, k))));
     });
@@ -329,7 +338,7 @@ function renderTable() {
   };
   draw();
   tbl.replaceChildren(el("thead", {}, el("tr", {}, ...cols.map(([k, h]) => el("th", k === "loc" ? cls(k) : {}, cardLabel(h)))),
-    el("tr", { class: "q" }, ...cols.map(([k, h]) => el("th", k === "loc" ? cls(k) : {}, el("input", { type: "search", value: S.tblQ[k] || "", placeholder: "ค้นหา", "aria-label": `ค้นหา ${h}`, oninput: (e) => { S.tblQ[k] = e.target.value; draw(); } }))))), tbody);
+    el("tr", { class: "q" }, ...cols.map(([k, h]) => el("th", k === "loc" ? cls(k) : {}, el("input", { type: "search", value: Q[k] || "", placeholder: "ค้นหา", "aria-label": `ค้นหา ${h}`, oninput: (e) => { Q[k] = e.target.value; draw(); } }))))), tbody);
 }
 // เลือกชื่อในตารางเองแล้วคนนั้นยังไม่ได้ติ๊ก ติ๊กให้ตาม ไม่แบ่งใหม่ทั้งชุด
 function tick(name) {
@@ -531,8 +540,11 @@ const addName = () => {
 $("#addName").addEventListener("click", addName);
 $("#newName").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
 for (const id of Object.keys(CLEAR)) $(id + " .off").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); removeFile(id); });
-$("#tblBox > summary").addEventListener("click", () => { S.open.tbl = !$("#tblBox").open; }); // คนกดเอง จำไว้
-$("#tblBox").addEventListener("toggle", () => { if ($("#tblBox").open && !$("#tbl").children.length && S.p) renderTable(); });
+for (const B of BOXES) {
+  const box = $(`#${B.id}Box`);
+  box.querySelector("summary").addEventListener("click", () => { S.open[B.id] = !box.open; }); // คนกดเอง จำไว้
+  box.addEventListener("toggle", () => { if (box.open && !$(`#${B.id}`).children.length && S.p) renderTable(B); });
+}
 $("#dl").addEventListener("click", download);
 $("#save").addEventListener("click", saveOver);
 $("#undoSave").addEventListener("click", undoSave);

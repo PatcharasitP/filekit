@@ -10,7 +10,7 @@
 // ของที่ใช้ร่วมกับหน้า Draft import มาจาก cpakit.js ไม่แก้ไฟล์นั้น ทีมใช้อยู่ทุกวัน
 // ─────────────────────────────────────────────────────────────
 import { normKey, isBlank } from "../src/lookupkit.js";
-import { findCol, assign, override, isoDate, ceDate, TASK_COLUMNS } from "../draftcontract-cpa/cpakit.js";
+import { findCol, assign, override, rng, isoDate, ceDate, TASK_COLUMNS } from "../draftcontract-cpa/cpakit.js";
 export { findCol, assign, override, isoDate, ceDate };
 
 const REASON = "Rejected Reason";
@@ -340,7 +340,14 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   for (const [what, into, out] of [["ไฟล์รอบก่อน", balance.in, fromPrev + mergedRows + keptPrev + movedRows.length + dup + blankCode], ["ชีต History", h.in + h.moved, h.kept + h.completed + h.older + h.dup]])
     if (into !== out) throw new Error(`จำนวนแถวไม่สมดุล ${what} ${into} แถว แต่นับปลายทางได้ ${out} แถว แจ้งคนดูแลหน้าเว็บ`);
   const count = (s) => status.filter((x) => x === s).length;
+  /* งานใน taskList (Completed) วันนี้ที่ยังต้องตามแก้และยังไม่มีชื่อ แบ่งแบบเดียวกับงานใหม่ (พี่ปอนด์ 30/12/2026) = แถว (ไม่มีชื่อ) ในงานรายคน
+     หนึ่งรหัสหลายแถวเป็นงานเดียว at = ทุกแถวของรหัส , row = แถวใน Excel ของไฟล์ taskList (Completed) */
+  const jobs = new Map();
+  completedRows.forEach((r, i) => { const k = normKey(r[iKey]); if (done.has(k)) jobs.set(k, [...(jobs.get(k) || []), i]); });
+  const loose = [...jobs].filter(([k, at]) => real(reasonKind(done.get(k).row[cReason])) && at.every((i) => completedRows[i][ix.assign] == null) && at.some((i) => completedRows[i][iStatus] === CWR))
+    .map(([k, at]) => ({ at, row: no(completed, done.get(k).i) })).sort((a, b) => a.row - b.row);
   return {
+    loose,
     draftHeader: H, draftRows: rows, completedRows, balance, status, toAssign, ix, today, historyHeader: HH, historyRows, conflicts, unused,
     oddStatus: [...oddStatus],
     names: [...names].map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th")),
@@ -348,6 +355,22 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     stats: { task: task.rows.length, new: count("new"), found: count("found"), noassign: count("noassign"), completed: completedRows.length,
       moved: movedRows.length, added, notAdded, returned, dup, dupHistory, merged },
   };
+}
+
+/* ── แบ่งงานของชีต Completed ─────────────────────────────── */
+/** แบ่ง p.loose ให้คนชุดเดียวกับงานใหม่ ; คนที่ได้งานใหม่น้อยกว่าได้เศษก่อน สองกล่องรวมกันจึงห่างไม่เกิน 1 ; res = ผลแบ่งงานใหม่ของ assign
+ *  picks = { ลำดับใน p.loose: ชื่อ หรือ "" } ที่คนเลือกเอง ; คืน { who: ชื่อรายงาน , completedRows: ชุดใหม่ ไม่แก้ของเดิม } */
+export function shareLoose(p, res, people, seed, picks = {}) {
+  const n = p.loose.length, sub = { draftRows: p.loose.map(() => [null, null]), toAssign: p.loose.map((_, j) => j), status: p.loose.map(() => "new"), ix: { assign: 0, dateAssign: 1 }, today: p.today };
+  const got = assign(sub, people, seed + 1), rand = rng(seed + 2), luck = new Map(), first = (o) => (a) => (o[a] || 0);
+  const names = n ? [...new Set((people || []).map((x) => String(x ?? "").trim()).filter(Boolean))] : [];
+  for (const x of names) luck.set(x, rand());
+  const by = (f, dir) => [...names].sort((a, b) => dir * (f(a) - f(b)) || luck.get(a) - luck.get(b));
+  const less = by(first(res.perPerson), 1), swap = new Map(by(first(got.perPerson), -1).map((x, k) => [x, less[k]]));
+  const who = got.rows.map(([a], j) => (j in picks ? String(picks[j] ?? "").trim() || null : a == null ? null : swap.get(a)));
+  const completedRows = p.completedRows.map((r) => r);
+  p.loose.forEach(({ at }, j) => { if (who[j]) for (const i of at) { const r = [...completedRows[i]]; r[p.ix.assign] = who[j]; r[p.ix.dateAssign] = p.today; completedRows[i] = r; } });
+  return { who, completedRows };
 }
 
 /* ── ตัวเลขสรุป ─────────────────────────────────────────── */
@@ -371,7 +394,7 @@ function roster(month) {
   return { person, add, list };
 }
 
-export function report(p, rows, names = []) {
+export function report(p, rows, names = [], completedRows = p.completedRows) { // completedRows = หลังแบ่งงานแล้ว
   const { ix } = p, iKey = findCol(p.draftHeader, COL.key), iIn = findCol(p.draftHeader, SUBMIT_IN);
   // การ์ดแถวแรก แบบหน้า Draft: ทำแล้ว = Status CPA มีค่า , ยังไม่ทำ = ว่าง
   const open = { total: rows.length, new: 0, old: 0, done: 0, pending: 0, [REMARK]: 0, [DONE]: 0, [REAPP]: 0 }, team = roster(false);
@@ -387,8 +410,8 @@ export function report(p, rows, names = []) {
      ไม่ใส่ไฟล์ = ไม่มีแถวนี้ ; รหัสเดียวหลายแถวนับเป็นหนึ่ง ชื่อเอาแถวบนสุด ; วันที่ใช้ของ SMT เพราะไฟล์ทีมเว้นว่างเกือบหมด */
   let closed = null, closedPeople = [];
   if (p.doneAt) {
-    const jobs = new Map(), firstNew = p.completedRows.length - p.stats.added, crew = roster(true);
-    p.completedRows.forEach((r, i) => {
+    const jobs = new Map(), firstNew = completedRows.length - p.stats.added, crew = roster(true);
+    completedRows.forEach((r, i) => {
       const k = normKey(r[iKey]), left = r[ix.status] === CWR, x = jobs.get(k);
       if (!p.doneAt.has(k)) return;
       if (x) { x.left ||= left; x.name ??= isBlank(r[ix.assign]) ? null : String(r[ix.assign]).trim(); } else jobs.set(k, { left, fresh: i >= firstNew, name: isBlank(r[ix.assign]) ? null : String(r[ix.assign]).trim() });

@@ -312,7 +312,33 @@ run("⑧ แบ่งงาน", () => {
   const r = K.assign(p, ["ก", "ข", "ค"], 1);
   ck("เฉลี่ยคนละ 1", Object.values(r.perPerson), [1, 1, 1]);
   ck("Date Assign เฉพาะที่แบ่งวันนี้", r.rows.map((x) => x[p.ix.dateAssign] === null), [true, false, false, false]);
-  ck("Assign ว่างในชีต Completed ปล่อยว่าง", get(p, "P", "Assign"), null);
+  ck("งานในชีต Completed ที่ไม่อยู่ในไฟล์ taskList (Completed) วันนี้ ไม่แบ่ง", [get(p, "P", "Assign"), p.loose], [null, []]);
+});
+
+run("⑧ ข แบ่งงาน #Completed with Remark (พี่ปอนด์ 30/12/2026)", () => {
+  // M เก่าไม่มีชื่อสองแถว , H เก่ามีชื่อแถวเดียวในสอง , D เลือก Done แล้ว , O มีชื่อ , N1 ถึง N4 ใหม่ (N4 ไม่มีคำ) , Z ว่าง , S มีแต่วันที่กับชื่อ
+  const p = mk([t("A"), t("R1"), t("R2"), t("R3"), t("R4")], [o("A", null, "ก", null), o("M", CWR, null, CWR, null, null, "L1"), o("M", CWR, null, CWR, null, null, "L2"), o("H", CWR, null, CWR, null, null, "L1"), o("H", CWR, "ก", CWR, null, null, "L2"), o("D", CWR, null, "Done"), o("O", CWR, "ข", CWR)],
+    { completed: { header: TH, rowNos: [2, 3, 4, 5, 6, 7, 8, 9, 10, 12], rows: [t("N1", CWR), t("O", CWR), t("Z"), t("M", CWR), t("H", CWR), t("D", CWR), t("N2", CWR), t("S", "\t(29/12/26 09:24:17, Some One)"), t("N3", CWR), t("N4", "ไม่มีสัญญา Y21-Y24")] } });
+  const code = (j) => p.completedRows[p.loose[j].at[0]][0], ia = p.ix.assign, id = p.ix.dateAssign;
+  ck("แบ่งเฉพาะงานที่ยังไม่มีชื่อและยังไม่ทำ พร้อมแถวใน Excel", p.loose.map((x, j) => [code(j), x.at.length, x.row]), [["N1", 1, 2], ["M", 2, 5], ["N2", 1, 8], ["N3", 1, 10], ["N4", 1, 12]]);
+  const before = JSON.stringify(p.completedRows), people = ["ก", "ข", "ค"], uneven = [];
+  for (let seed = 1; seed <= 60; seed++) {
+    const a = K.assign(p, people, seed), s = K.shareLoose(p, a, people, seed), one = people.map((x) => s.who.filter((w) => w === x).length), both = one.map((x, k) => x + (a.perPerson[people[k]] || 0));
+    if (Math.max(...one) - Math.min(...one) > 1 || Math.max(...both) - Math.min(...both) > 1 || both.reduce((x, y) => x + y) !== 9) uneven.push([seed, one, both]);
+  }
+  ck("60 รอบ แต่ละกล่องและสองกล่องรวมกันห่างไม่เกิน 1", uneven.slice(0, 2), []);
+  const a = K.assign(p, people, 7), s = K.shareLoose(p, a, people, 7), rows = (c) => s.completedRows.filter((r) => r[0] === c);
+  ck("รหัสเดียวสองแถวได้คนเดียวกัน Date Assign วันนี้ Status คงเดิม", [new Set(rows("M").map((r) => r[ia])).size, rows("M").every((r) => r[ia] === s.who[1] && r[id] === p.today && r[p.ix.status] === CWR)], [1, true]);
+  ck("แถวที่ไม่ได้แบ่งคงเดิมทุกช่อง", ["H", "D", "O"].flatMap((c) => rows(c)), ["H", "D", "O"].flatMap((c) => p.completedRows.filter((r) => r[0] === c)));
+  ck("ไม่แก้ผลเดิม", JSON.stringify(p.completedRows) === before, true);
+  const picked = K.shareLoose(p, a, people, 7, { 0: "ง", 2: "" });
+  ck("เลือกชื่อเอง ว่างได้ แถวอื่นไม่ถูกแบ่งใหม่", [picked.who, picked.completedRows[p.loose[2].at[0]][id]], [["ง", s.who[1], null, s.who[3], s.who[4]], null]);
+  ck("ไม่ติ๊กใครเลย ไม่มีชื่อ", K.shareLoose(p, K.assign(p, [], 7), [], 7).who, [null, null, null, null, null]);
+  const rep = K.report(p, a.rows, [], s.completedRows);
+  ck("งานรายคนนับหลังแบ่ง เหลือไม่มีชื่อเฉพาะงานที่ทำแล้ว", [rep.closedPeople.map((x) => x.name).sort(), rep.closedPeople.find((x) => x.name === "(ไม่มีชื่อ)").pending, rep.closed], [["(ไม่มีชื่อ)", "ก", "ข", "ค"], 0, { total: 8, new: 4, old: 4, done: 1, pending: 7 }]);
+  ck("ไม่ใส่ไฟล์ Completed ไม่มีอะไรให้แบ่ง", mk([t("A")], [o("P", CWR, null, CWR)]).loose, []);
+  const again = K.plan({ task: { header: TH, rows: [t("A")] }, completed: { header: TH, rows: [t("N1", CWR), t("M", CWR)] }, prev: { name: "ReviewCompleted", header: p.draftHeader, rows: [] }, closed: { name: "Completed", header: p.draftHeader, rows: s.completedRows }, today: new Date(2027, 0, 6) });
+  ck("รอบถัดไปชื่อคงเดิม ไม่แบ่งซ้ำ", [again.loose, again.completedRows.filter((r) => r[0] === "N1").map((r) => [r[ia], r[id]])], [[], [[s.who[0], p.today]]]);
 });
 
 run("⑨ ตัวเลขสรุป", () => {

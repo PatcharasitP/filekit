@@ -18,5 +18,9 @@
 .drop .off:hover{background:rgba(27,35,51,.08);color:var(--red)}
 .drop .off:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .chip .part{display:inline-block}
-@media (max-width:900px){#tbl th .part+.part{display:none}} /* จอแคบเหลือ Row in taskList */
+/* ตารางแบ่งงานใบที่สอง กฎเดียวกับ #tblBox #tbl ใน cpa.css (ไฟล์นั้นหน้า Draft ใช้อยู่ ไม่แก้) */
+#tblDoneBox{margin-top:14px}
+#tblDoneBox[open]>.tblwrap{margin-top:10px;overflow:clip}
+@media (max-width:640px){#tblDoneBox[open]>.tblwrap{overflow-x:auto}#tblDone th:first-child{white-space:normal;min-width:44px}}
+@media (max-width:900px){#tbl th .part+.part,#tblDone th .part+.part{display:none}} /* จอแคบเหลือ Row in taskList */
 .per .cnt{white-space:nowrap}

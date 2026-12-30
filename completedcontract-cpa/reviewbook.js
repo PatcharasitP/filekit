@@ -4,7 +4,7 @@ import { pivotXml, tableOk } from "../draftcontract-cpa/pivot.js";
 import { tally, PENDING_HEAD, DONE_HEAD } from "../draftcontract-cpa/cpakit.js";
 import { writeWorkbook, S as XS, DATE_FMT_ID } from "../src/xlsxstream.js";
 
-const { COL, CWR, SHEETS, STATUS_CPA, SUBMIT_IN } = K;
+const { COL, SHEETS, STATUS_CPA, STATUS_REMARK, SUBMIT_IN } = K;
 const HELP_HEAD = ["Column", "Required", "Type", "Example"], HELP_COLS = [48, 10, 60, 26];
 const tone = (h) => (h === COL.key ? XS.need : XS.opt);
 const widths = (header, rows) => header.map((h, c) => {
@@ -20,7 +20,7 @@ function dataSheet(name, header, rows, dropdown) {
   const sh = { name, header, rows: rows.map(rawText), cols: widths(header, rows), blankSpaces: true, autofilter: true, headStyles: header.map(tone) };
   if (dropdown) {
     const toRow = Math.min(1048576, Math.max(5000, rows.length + 1000));
-    sh.validations = [{ col: header.indexOf(COL.status), type: "list", list: STATUS_CPA, title: COL.status, error: `เลือกจากรายการ ${STATUS_CPA.join(", ")}`, toRow },
+    sh.validations = [{ col: header.indexOf(COL.status), type: "list", list: dropdown, title: COL.status, error: `เลือกจากรายการ ${dropdown.join(", ")} หรือเว้นว่าง`, toRow },
       ...[COL.submit, COL.mail].map((c) => ({ col: header.indexOf(c), type: "date", title: "วันที่", error: "กรอกเป็นวันที่ เช่น 02/12/2026", toRow }))];
   }
   return sh;
@@ -29,23 +29,22 @@ function dataSheet(name, header, rows, dropdown) {
    pick = blank ยังไม่ทำใน Review , cwr ยังต้องตามแก้ใน Completed , filled ทำแล้วใน History ; ค่าที่เขียนไว้ก่อนใช้ในโปรแกรมที่ไม่คำนวณ Pivot , Excel คำนวณทับเองตอนเปิด */
 const PICK = {
   blank: { keep: (k) => k === null, shown: "(blank)", name: PENDING_HEAD },
-  cwr: { keep: (k) => k === CWR, shown: CWR, name: `ยังไม่ทำ (${CWR})`, newItems: false },
   filled: { keep: (k) => k !== null, shown: "(Multiple Items)", name: DONE_HEAD },
 };
 function summarySheet(name, src, tname, dateName, pick, no) {
-  const { keep, shown, name: dataName, newItems } = PICK[pick], H = src.header, d = H.indexOf(dateName), st = H.indexOf(COL.status);
-  const sm = tally(H, pick === "cwr" ? src.rows.filter((r) => keep(r[st])) : src.rows, dateName, pick !== "blank", `ไม่พบคอลัมน์ ${dateName}`);
+  const { keep, shown, name: dataName } = PICK[pick], H = src.header, d = H.indexOf(dateName), st = H.indexOf(COL.status);
+  const sm = tally(H, src.rows, dateName, pick !== "blank", `ไม่พบคอลัมน์ ${dateName}`);
   const head = [`Assign / ${dateName === SUBMIT_IN ? "Submit Date to ReviewCompleted" : dateName}`, dataName];
   const table = tableOk(H);
   if (table) src.table = { name: tname };
   return { name, header: [COL.status, shown], rows: [[], head, ...sm.rows], cols: [44, 28],
     pivot: pivotXml({ header: H, rows: src.rows, source: table ? { table: tname } : { ref: `A1:${colName(H.length - 1)}${src.rows.length + 1}`, sheet: src.name }, rowCols: [H.indexOf(COL.assign), d], dateCols: new Set([d]),
-      page: { col: st, keep, newItems, seed: STATUS_CPA }, dataCol: H.indexOf(COL.key), dataName, rowCaption: head[0], lines: 1 + sm.rows.length, dateFmt: DATE_FMT_ID, name: "Pivot" + name, cacheId: no }) };
+      page: { col: st, keep, seed: STATUS_CPA }, dataCol: H.indexOf(COL.key), dataName, rowCaption: head[0], lines: 1 + sm.rows.length, dateFmt: DATE_FMT_ID, name: "Pivot" + name, cacheId: no }) };
 }
 const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 function book(H, rows, completedRows, HH, historyRows) {
-  const main = dataSheet(SHEETS.main, H, rows, true), done = dataSheet(SHEETS.completed, H, completedRows, true), hist = dataSheet(SHEETS.history, HH, historyRows, false);
-  return [main, summarySheet(SHEETS.sumMain, main, "tblReviewCompleted", SUBMIT_IN, "blank", 1), done, summarySheet(SHEETS.sumCompleted, done, "tblCompleted", SUBMIT_IN, "cwr", 2),
+  const main = dataSheet(SHEETS.main, H, rows, STATUS_CPA), done = dataSheet(SHEETS.completed, H, completedRows, STATUS_REMARK), hist = dataSheet(SHEETS.history, HH, historyRows, null);
+  return [main, summarySheet(SHEETS.sumMain, main, "tblReviewCompleted", SUBMIT_IN, "blank", 1), done, summarySheet(SHEETS.sumCompleted, done, "tblCompletedRemark", SUBMIT_IN, "blank", 2),
     hist, summarySheet(SHEETS.sumHistory, hist, "tblHistory", COL.submit, "filled", 3), { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows(HH), cols: HELP_COLS }];
 }
 export const summaries = (...a) => book(...a).filter((s) => s.pivot);

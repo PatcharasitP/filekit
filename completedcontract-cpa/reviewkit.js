@@ -5,7 +5,7 @@
 //   task      = taskList ขั้น Waiting Review Completed Contract วันนี้
 //   completed = taskList ขั้น Completed วันนี้ (งานที่จบด้วย completed with remark ออกจาก Review มาอยู่ไฟล์นี้ ข้อความใหม่มีที่นี่ที่เดียว)
 //   prev      = ไฟล์รอบก่อนของทีม หรือไฟล์ผลของหน้านี้
-// ชีต (พี่ปอนด์ 30/12/2026): อยู่ใน Review = ReviewCompleted , จบแล้ว = Completed ขั้นสุดท้าย , ออกจาก Review แล้วยังไม่จบ = พักที่ History รอชนกับ Completed ทุกรอบ
+// ชีต (พี่ปอนด์ 30/12/2026): อยู่ใน Review = ReviewCompleted , จบแบบมี remark ต้องตามแก้ = CompletedRemark , ออกจาก Review ที่เหลือ = History ชนกับ taskList (Completed) ทุกรอบ
 // จับคู่ด้วย Contract Code อย่างเดียว (Location Id เขียนคนละแบบกันระหว่างไฟล์ 42 รหัส)
 // ของที่ใช้ร่วมกับหน้า Draft import มาจาก cpakit.js ไม่แก้ไฟล์นั้น ทีมใช้อยู่ทุกวัน
 // ─────────────────────────────────────────────────────────────
@@ -16,9 +16,10 @@ export { findCol, assign, override, isoDate, ceDate };
 const REASON = "Rejected Reason";
 export const SUBMIT_IN = "Submit Date from SAR to Waiting Review Completed Contract";
 export const COL = { key: "Contract Code", assign: "Assign", reason: REASON, status: "Status CPA", submit: "Submit Date CPA", mail: "Mail Sent Date", dateAssign: "Date Assign", moved: "Moved Out Date", round: "Moved Out Round" };
-export const CWR = "#Completed with Remark", DONE = "Done", REAPP = "Re-Approved", REMARK = "Remark"; // ว่าง = ยังไม่ทำ แบบหน้า Draft (พี่ปอนด์ 30/12/2026 เลิกใช้ No Rejected Reason)
-export const STATUS_CPA = [CWR, DONE, REAPP, REMARK];
-export const SHEETS = { main: "ReviewCompleted", sumMain: "SummaryReviewCompleted", completed: "Completed", sumCompleted: "SummaryCompleted", history: "History", sumHistory: "SummaryHistory", help: "How to fill" };
+// ว่าง = ยังไม่ทำ ทุกชีต แบบหน้า Draft (พี่ปอนด์ 30/12/2026 เลิกใช้ No Rejected Reason กับ #Completed with Remark) CWR เหลือไว้อ่านไฟล์เก่า
+export const CWR = "#Completed with Remark", DONE = "Done", REAPP = "Re-Approved", REMARK = "Remark";
+export const STATUS_CPA = [DONE, REAPP, REMARK], STATUS_REMARK = [DONE];
+export const SHEETS = { main: "ReviewCompleted", sumMain: "SummaryReviewCompleted", completed: "CompletedRemark", sumCompleted: "SummaryCompletedRemark", history: "History", sumHistory: "SummaryHistory", help: "How to fill" };
 
 // ชื่อเก่าในไฟล์ของทีม
 const OLD_STATUS = { "ค้าง remark": REMARK, "re-app.": REAPP };
@@ -43,14 +44,15 @@ export function reasonKind(v) {
   if (isCwr(v)) return "cwr";
   return /[\p{L}\p{N}]/u.test(String(v).replace(/_x000D_/gi, " ").replace(STAMP_RE, " ")) ? "text" : "stamp";
 }
-/** งานที่ออกจาก Review แล้วจบหรือยัง ตัดสินทั้งรหัส (พี่ปอนด์ 30/12/2026) ; จบ = ชีต Completed ขั้นสุดท้าย ไม่ย้ายไปไหนอีกนอกจากกลับเข้า Review , ไม่จบ = พักที่ History
- *  found = เจอใน taskList Completed (มี reason หรือไม่ก็ได้) , was = เคยอยู่ชีต Completed ของไฟล์รอบก่อน , statuses = Status CPA ที่คำนวณแล้วของทุกแถวในรหัส */
-export const isFinal = ({ found, was, statuses }) => found || was || statuses.includes(CWR);
+/** งานที่ออกจาก Review แล้วอยู่ชีตไหน ตัดสินทั้งรหัส (พี่ปอนด์ 30/12/2026) ; จบแบบมี remark = ชีต CompletedRemark ไม่ย้ายไปไหนอีกนอกจากกลับเข้า Review , ที่เหลือ (จบเรียบร้อย หรือยังไม่จบ) = History
+ *  done = ข้อความในไฟล์ taskList (Completed) , kept = เคยอยู่ชีต CompletedRemark , rows = [{ old Status เดิม , reason ข้อความเดิม }] ทุกแถวในรหัส */
+export const isFinal = ({ done, kept, rows }) => real(reasonKind(done)) || kept || rows.some((r) => r.old === CWR || isCwr(r.reason));
 const real = (kind) => kind === "text" || kind === "cwr";
 export function normStatus(v) {
   if (isBlank(v)) return null;
   const s = low(v);
   if (s === "no rejected reason") return null; // ไฟล์ที่เว็บรุ่นก่อน v290 เขียนไว้
+  if (s === CWR.toLowerCase()) return CWR; // ไฟล์ทีมและไฟล์ผลก่อน v293
   return OLD_STATUS[s] || STATUS_CPA.find((x) => x.toLowerCase() === s) || String(v).trim();
 }
 
@@ -64,12 +66,12 @@ const flat = (v) => String(v ?? "").replace(/_x000D_/gi, " ").replace(/\s+/g, " 
 export function closedStatus({ old, reason, done, closed = false }) {
   const a = reasonKind(reason);
   // #Completed with Remark คือรีบปิดไปก่อน ยังต้องตามแก้ (พี่ปอนด์ 30/12/2026) แก้เสร็จคนเลือก Done เอง SMT ไม่ลบข้อความให้ จึงห้ามทับจนกว่าจะมีข้อความใหม่
-  // ข้อความ completed with remark คู่กับ Done เว็บไม่เคยใส่เอง , ข้อความอื่นนับเฉพาะแถวที่อยู่ชีต Completed อยู่แล้ว
+  // ข้อความ completed with remark คู่กับ Done เว็บไม่เคยใส่เอง , ข้อความอื่นนับเฉพาะแถวที่อยู่ชีต CompletedRemark อยู่แล้ว
   if (old === DONE && (a === "cwr" || (closed && a === "text")) && (!real(reasonKind(done)) || flat(done) === flat(reason))) return { status: DONE, reason };
-  // ข้อความจริงใน Completed แปลว่าจบแบบมี remark แม้ลืมพิมพ์คำหรือพิมพ์ขาด (ทีมใส่ #Completed with Remark ทุกแถวที่เป็นแบบนี้)
-  if (real(reasonKind(done))) return { status: CWR, reason: done };
+  // ข้อความจริงใน Completed แปลว่าจบแบบมี remark แม้ลืมพิมพ์คำหรือพิมพ์ขาด ; ว่าง = ยังไม่ทำ
+  if (real(reasonKind(done))) return { status: null, reason: done };
   let status;
-  if (old !== REAPP && a === "cwr") status = CWR;
+  if (old === CWR || (old !== REAPP && a === "cwr")) status = null;
   else status = old === REMARK ? DONE : old ?? null; // หลุดจากกล่องแล้วเปลี่ยนเฉพาะ Remark เป็น Done อย่างอื่นคงเดิม รวมช่องว่าง (พี่ปอนด์สั่ง 30/12/2026)
   return { status, reason };
 }
@@ -127,7 +129,7 @@ function projector(src, header) {
 
 /* ── ไฟล์เข้า ───────────────────────────────────────────── */
 const HISTORY_NAMES = ["history", "log", "ประวัติ"];
-/** เลือกชีตงาน ชีต Completed (มีเฉพาะไฟล์ผลของหน้านี้) และชีตประวัติ ; wrong = "draft" เมื่อเป็นไฟล์ผลของหน้า Draft Contract */
+/** เลือกชีตงาน ชีต CompletedRemark (ไฟล์ผลก่อน v293 ชื่อ Completed) และชีตประวัติ ; wrong = "draft" เมื่อเป็นไฟล์ผลของหน้า Draft Contract */
 export function pickSources(sheets) {
   const list = sheets.filter((s) => s && s.header && s.header.length);
   const keyed = list.filter((s) => findCol(s.header, COL.key) >= 0);
@@ -135,7 +137,7 @@ export function pickSources(sheets) {
   if (!named(SHEETS.main) && named("Draft")) return { prev: null, closed: null, history: null, wrong: "draft" };
   const work = (l) => l.find((s) => !HISTORY_NAMES.includes(low(s.name)));
   const prev = named(SHEETS.main) || named("Complete") || work(keyed) || work(list) || null;
-  const closed = named(SHEETS.main) ? named(SHEETS.completed) || null : null;
+  const closed = named(SHEETS.main) ? named(SHEETS.completed) || named("Completed") || null : null;
   const history = keyed.find((s) => s !== prev && s !== closed && HISTORY_NAMES.includes(low(s.name))) || null;
   return { prev, closed, history, wrong: null };
 }
@@ -182,9 +184,9 @@ function buildHeader(taskHeader) {
 }
 
 /**
- * task completed prev closed history = { header, rows, rowNos? , name? } ; prev closed history = ชีต ReviewCompleted Completed History ของไฟล์รอบก่อน
+ * task completed prev closed history = { header, rows, rowNos? , name? } ; prev closed history = ชีต ReviewCompleted CompletedRemark History ของไฟล์รอบก่อน
  * (completed closed history ไม่มีได้ ไฟล์ของทีมมีชีตเดียว)
- * คืน draftHeader draftRows (ชีต ReviewCompleted = แถวใน Review วันนี้เท่านั้น) , completedRows (จบแล้วตาม isFinal หัวเดียวกัน) ,
+ * คืน draftHeader draftRows (ชีต ReviewCompleted = แถวใน Review วันนี้เท่านั้น) , completedRows (ชีต CompletedRemark ตาม isFinal หัวเดียวกัน) ,
  *     historyHeader historyRows (ออกจาก Review แล้วแต่ยังไม่จบ กับบันทึกของงานที่กลับเข้า Review) , status รายแถวของ draftRows: new found noassign , toAssign ix today ใช้กับ assign และ override ของ cpakit ได้ตรง ๆ ,
  *     conflicts unused stats balance
  */
@@ -218,8 +220,8 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     if (seen.has(s)) { dup++; return; }
     seen.add(s);
     if (out[ix.assign] != null) names.set(String(out[ix.assign]), (names.get(String(out[ix.assign])) || 0) + 1);
-    if (out[iStatus] != null && !STATUS_CPA.includes(out[iStatus])) oddStatus.set(out[iStatus], (oddStatus.get(out[iStatus]) || 0) + 1);
-    const x = { out, rowNo: no(src, i), order: src === prev ? i : 1e9 + i, was: src === closed };
+    if (out[iStatus] != null && out[iStatus] !== CWR && !STATUS_CPA.includes(out[iStatus])) oddStatus.set(out[iStatus], (oddStatus.get(out[iStatus]) || 0) + 1);
+    const x = { out, rowNo: no(src, i), order: src === prev ? i : 1e9 + i, was: src === closed, kept: src === closed && low(src.name) !== "completed" };
     if (inTask.has(k)) { if (!byCode.has(k)) byCode.set(k, []); byCode.get(k).push(x); } else left.push({ ...x, k });
   }); }
 
@@ -268,9 +270,11 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   /* แถวที่ออกจาก Review แล้ว: ไปชีต Completed หรือ History ตาม isFinal ทั้งรหัสไปชีตเดียวกัน ; รหัสเดียวหลาย Location คงแยกทุกแถว */
   const movedRows = [], completedRows = [], finals = new Set();
   const settle = (list, k) => { // คำนวณสถานะทุกแถวของรหัส แล้วตอบว่าจบหรือยัง
-    const c = done.get(k);
+    const c = done.get(k), final = isFinal({ done: c ? c.row[cReason] : undefined, kept: list.some((x) => x.kept), rows: list.map(({ out }) => ({ old: out[iStatus], reason: out[iReason] })) });
     for (const { out, was } of list) { const r = closedStatus({ old: out[iStatus], reason: out[iReason], done: c ? c.row[cReason] : undefined, closed: !!was }); out[iStatus] = r.status; out[iReason] = r.reason; }
-    return isFinal({ found: !!c, was: list.some((x) => x.was), statuses: list.map((x) => x.out[iStatus]) });
+    // งาน remark ที่ไม่เจอใน taskList (Completed) แล้ว = เลย 90 วันมาแล้ว เสร็จแน่ (พี่ปอนด์ 30/12/2026) ; ไม่ได้ใส่ไฟล์ Completed ไม่ตัดสิน
+    if (final && completed && !c) for (const { out } of list) out[iStatus] ??= DONE;
+    return final;
   };
   const leftBy = new Map();
   for (const x of left) { if (!leftBy.has(x.k)) leftBy.set(x.k, []); leftBy.get(x.k).push(x); }
@@ -290,7 +294,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   for (const [k, { list }] of lastHist) {
     if (inTask.has(k) || prevCodes.has(k)) continue;
     const rowsOf = list.map((x) => ({ out: [...x.out] }));
-    if (!settle(rowsOf, k)) continue; // ยังไม่จบ แถวใน History คงเดิมทุกช่อง
+    if (!settle(rowsOf, k)) continue; // ไม่มี remark แถวใน History คงเดิมทุกช่อง
     finals.add(k); returned++;
     for (const { out } of rowsOf) {
       const s = k + "\u0001" + rowSig(out);
@@ -307,7 +311,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
     if (inTask.has(k) || prevCodes.has(k) || lastHist.has(k)) continue;
     if (!real(reasonKind(row[cReason]))) { notAdded++; continue; }
     const out = doneOf(row);
-    out[iStatus] = CWR;
+    out[iStatus] = null;
     completedRows.push(out); added++;
   }
 
@@ -316,7 +320,8 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
   const historyRows = [], hSeen = new Set(), days = new Map();
   for (const r of [...oldHistory, ...movedRows.map((x) => [...x, today, null])]) {
     const k = normKey(r[iKey]);
-    if (finals.has(k)) continue; // จบแล้ว แถวอยู่ชีต Completed นับใน balance
+    if (finals.has(k)) continue; // แถวอยู่ชีต CompletedRemark นับใน balance
+    if (r[iStatus] === CWR) r[iStatus] = null; // บันทึกเก่าของงานที่กลับเข้า Review
     r[iRound] = null;
     const s = k + "\u0001" + rowSig(r);
     if (hSeen.has(s)) { dupHistory++; continue; }
@@ -344,7 +349,7 @@ export function plan({ task, completed = null, prev, closed = null, history = nu
      หนึ่งรหัสหลายแถวเป็นงานเดียว at = ทุกแถวของรหัส , row = แถวใน Excel ของไฟล์ taskList (Completed) */
   const jobs = new Map();
   completedRows.forEach((r, i) => { const k = normKey(r[iKey]); if (done.has(k)) jobs.set(k, [...(jobs.get(k) || []), i]); });
-  const loose = [...jobs].filter(([k, at]) => real(reasonKind(done.get(k).row[cReason])) && at.every((i) => completedRows[i][ix.assign] == null) && at.some((i) => completedRows[i][iStatus] === CWR))
+  const loose = [...jobs].filter(([k, at]) => real(reasonKind(done.get(k).row[cReason])) && at.every((i) => completedRows[i][ix.assign] == null) && at.some((i) => isBlank(completedRows[i][iStatus])))
     .map(([k, at]) => ({ at, row: no(completed, done.get(k).i) })).sort((a, b) => a.row - b.row);
   return {
     loose,
@@ -412,7 +417,7 @@ export function report(p, rows, names = [], completedRows = p.completedRows) { /
   if (p.doneAt) {
     const jobs = new Map(), firstNew = completedRows.length - p.stats.added, crew = roster(true);
     completedRows.forEach((r, i) => {
-      const k = normKey(r[iKey]), left = r[ix.status] === CWR, x = jobs.get(k);
+      const k = normKey(r[iKey]), left = isBlank(r[ix.status]), x = jobs.get(k);
       if (!p.doneAt.has(k)) return;
       if (x) { x.left ||= left; x.name ??= isBlank(r[ix.assign]) ? null : String(r[ix.assign]).trim(); } else jobs.set(k, { left, fresh: i >= firstNew, name: isBlank(r[ix.assign]) ? null : String(r[ix.assign]).trim() });
     });
@@ -433,11 +438,11 @@ const HELP = {
   [COL.assign]: ["No", "Text", "Name"],
   [REASON]: ["No", "Text, the web copies it from taskList. Name and date without any text counts as no reason", null],
   [DQM]: ["No", `${DATE_T} or 0`, "02/12/2026"],
-  [COL.status]: ["No", `List (${STATUS_CPA.join(", ")}). The web fills it. Choose ${REAPP} or ${DONE} by hand and the web keeps it. A new Rejected Reason turns ${DONE} back`, REAPP],
+  [COL.status]: ["No", `List (${STATUS_CPA.join(", ")}). The web fills it. Blank = not done. Choose ${REAPP} or ${DONE} by hand and the web keeps it. A new Rejected Reason turns ${DONE} back. The ${SHEETS.completed} sheet has only ${DONE} or blank: choose ${DONE} when the remark is fixed. The web fills ${DONE} when the code is no longer in taskList (Completed)`, REAPP],
   [COL.submit]: ["No", `${DATE_T}, filled by hand`, "03/12/2026"],
   [COL.mail]: ["No", `${DATE_T}, filled by hand`, "03/12/2026"],
   [COL.dateAssign]: ["No", `${DATE_T}, the web fills it`, "02/12/2026"],
-  [COL.moved]: ["No", `${DATE_T}. History sheet only, the web fills it: the day this row left ${SHEETS.main}. The row moves to the ${SHEETS.completed} sheet once its code is in taskList (Completed) or its ${COL.status} is ${CWR}`, "04/12/2026"],
+  [COL.moved]: ["No", `${DATE_T}. History sheet only, the web fills it: the day this row left ${SHEETS.main}. The row moves to the ${SHEETS.completed} sheet once its code is in taskList (Completed) with a real ${REASON}`, "04/12/2026"],
   [COL.round]: ["No", "Number. History sheet only, the web fills it: 1 = first time this code left, 2 = it came back in taskList and left again on a later day", 1],
 };
 export const helpRows = (header) => header.map((h) => [h, ...(HELP[h] || ["No", isDateCol(h) ? DATE_T : "Text", null])]);

@@ -236,7 +236,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("#s2:not([hidden])", timeout=10000)
     ck("ไม่ใส่ Completed: ชีต CompletedRemark มีเฉพาะงาน remark ที่เหลือรอที่ History ค่า 0 ไม่โชว์", (page.locator("#chips .gl").all_inner_texts(), cards(page)["แถวใน History"]), (["งาน", "ประวัติ", "งานรายคน"], "4"))
     n1 = openpyxl.load_workbook(download(page, "#newDl")[1])
-    ck("ไม่ใส่ Completed ไฟล์งานใหม่มีชีตเดียว", (n1.sheetnames, [short(r[1].value) for r in list(n1.worksheets[0].iter_rows())[1:]]), (["ReviewCompleted"], ["N1", "N2"]))
+    ck("ไม่ใส่ Completed ก็โหลดไฟล์งานใหม่ได้", (n1.sheetnames, [short(r[1].value) for r in list(n1.worksheets[0].iter_rows())[1:]]), (["ReviewCompleted"], ["N1", "N2"]))
     _, no_done = download(page)
     ck("โหลดไฟล์ผลได้โดยไม่มี Completed", [(short(r["Contract Code"]), r["Status CPA"]) for r in rows_of(openpyxl.load_workbook(no_done)["CompletedRemark"])[1]], [("P3", NONE)])
     put(page, "#dropPrev", no_done)
@@ -274,7 +274,7 @@ with sync_playwright() as pw:
     ck("ค้นหาในตาราง Completed ไม่กรองตาราง Review", ([short(t) for t in page.locator("#tblDone td.code").all_inner_texts()], page.locator("#tbl td.code").count()), (["D3"], 2))
     page.fill("#tblDone thead input[aria-label='ค้นหา Contract Code']", "")
     nn, nf = download(page, "#newDl"); nw = openpyxl.load_workbook(nf); nv = {s.title: [[c.value for c in r] for r in s.iter_rows()] for s in nw}
-    ck("ไฟล์งานใหม่ ข้อมูลเท่าตารางบนหน้า รวมชื่อที่เลือกเอง (พี่ปอนด์ 30/12/2026)", (nn, nv), (f"completedContract NewJobs {TODAY:%d-%m-%Y}.xlsx", {"ReviewCompleted": [["Row in taskList (Waiting Review Completed)", "Contract Code", "Location Id", "Assign"], [7, code("N1"), "L1", "สาม"], [8, code("N2"), "L1", page.locator("#tbl select").nth(1).input_value()]], "CompletedRemark": [["Row in taskList (Completed)", "Contract Code", "Location Id", "Assign"], [5, code("D1"), "L1", "สาม"], [7, code("D3"), "L1", d3]]}))
+    ck("ไฟล์งานใหม่ เฉพาะ Review ข้อมูลเท่าตารางบนหน้า รวมชื่อที่เลือกเอง ไม่มีของ #Completed (พี่ปอนด์ 30/12/2026)", (nn, nv), (f"completedContract NewJobs {TODAY:%d-%m-%Y}.xlsx", {"ReviewCompleted": [["Row in taskList (Waiting Review Completed)", "Contract Code", "Location Id", "Assign"], [7, code("N1"), "L1", "สาม"], [8, code("N2"), "L1", page.locator("#tbl select").nth(1).input_value()]]}))
     page.evaluate("document.querySelectorAll('#perBox,#perDone').forEach(e => { e.open = true; })")
     page.screenshot(path=str(SHOTS / "01_full_desktop.png"), full_page=True)
     vis = page.evaluate("() => document.body.innerText + [...document.querySelectorAll('[title],[aria-label],[placeholder]')].map(e => (e.title||'') + (e.getAttribute('aria-label')||'') + (e.placeholder||'')).join(' ')")

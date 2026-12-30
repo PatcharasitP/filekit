@@ -291,8 +291,8 @@ function removeName(name) {
 // ทุกงานเพิ่งเข้าวันนี้เขียน งานใหม่ เลขเท่าการ์ด (พี่ปอนด์ถาม 30/12/2026) ; มีงานเก่าที่ไม่มีชื่อปนอยู่เขียนตามจริง
 const doneWhat = () => (S.p.loose.every(({ at }) => at[0] >= S.p.completedRows.length - S.p.stats.added) ? "งานใหม่ #Completed with Remark" : "งาน #Completed with Remark ที่ยังไม่มีชื่อ");
 const BOXES = [
-  { id: "tbl", sheet: K.SHEETS.main, share: "#share", what: () => "งานใหม่", head: "Row in taskList (Waiting Review Completed)", label: "Assign แถว", list: () => S.p.toAssign, row: (i) => S.res.rows[i], no: (i) => i + 2, set: (i, v) => { S.overrides[i] = v; } },
-  { id: "tblDone", sheet: K.SHEETS.completed, share: "#shareDone", what: doneWhat, head: "Row in taskList (Completed)", label: "Assign Completed แถว", list: () => S.p.loose.map((_, j) => j), row: (j) => S.res.completedRows[S.p.loose[j].at[0]], no: (j) => S.p.loose[j].row, set: (j, v) => { S.picks[j] = v; } },
+  { id: "tbl", share: "#share", what: () => "งานใหม่", head: "Row in taskList (Waiting Review Completed)", label: "Assign แถว", list: () => S.p.toAssign, row: (i) => S.res.rows[i], no: (i) => i + 2, set: (i, v) => { S.overrides[i] = v; } },
+  { id: "tblDone", share: "#shareDone", what: doneWhat, head: "Row in taskList (Completed)", label: "Assign Completed แถว", list: () => S.p.loose.map((_, j) => j), row: (j) => S.res.completedRows[S.p.loose[j].at[0]], no: (j) => S.p.loose[j].row, set: (j, v) => { S.picks[j] = v; } },
 ];
 function renderShare() {
   const none = !chosen().length;
@@ -309,7 +309,7 @@ function renderShare() {
 
 /* ตารางเลือกชื่อเอง เฉพาะงานที่แบ่งวันนี้ เลขจะได้ตรงกับบรรทัดข้างบน (พี่ปอนด์ 30/12/2026) */
 const OPEN_MAX = 20, SHOW_MAX = 1000;
-const renderTables = () => { BOXES.forEach(renderTable); $("#newDl").hidden = !BOXES.some((B) => B.list().length); };
+const renderTables = () => { BOXES.forEach(renderTable); $("#newDl").hidden = !S.p.toAssign.length; };
 function renderTable(B) {
   const p = S.p, kc = findCol(p.draftHeader, COL.key), lc = findCol(p.draftHeader, "Location Id");
   const show = B.list(), box = $(`#${B.id}Box`), tbl = $(`#${B.id}`), Q = (S.tblQ[B.id] ||= {});
@@ -373,8 +373,8 @@ const download = () => busy($("#dl"), "เขียนไฟล์ไม่ส�
   try { save(await buildFile(S.p, S.res, (k, n) => { $("#dlText").textContent = `กำลังเขียนไฟล์ ${Math.round((100 * k) / n)}%`; }), K.outName(S.p.today)); } finally { renderDownload(); }
 });
 const downloadNew = () => busy($("#newDl"), "ทำไฟล์งานใหม่ไม่สำเร็จ", async () => {
-  const H = S.p.draftHeader, cols = [COL.key, "Location Id", COL.assign].filter((h) => findCol(H, h) >= 0);
-  save(await buildNew(BOXES.filter((B) => B.list().length).map((B) => ({ name: B.sheet, header: [B.head, ...cols], rows: B.list().map((i) => [B.no(i), ...cols.map((h) => B.row(i)[findCol(H, h)])]) }))), K.newName(S.p.today));
+  const B = BOXES[0], H = S.p.draftHeader, cols = [COL.key, "Location Id", COL.assign].filter((h) => findCol(H, h) >= 0);
+  save(await buildNew([B.head, ...cols], B.list().map((i) => [B.no(i), ...cols.map((h) => B.row(i)[findCol(H, h)])])), K.newName(S.p.today));
 });
 const downloadTemplate = () => busy($("#tpl"), "ทำ Template ไม่สำเร็จ", async () => save(await buildTemplate(), "completedContract Template.xlsx"));
 

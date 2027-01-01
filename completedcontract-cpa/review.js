@@ -373,8 +373,8 @@ const download = () => busy($("#dl"), "เขียนไฟล์ไม่ส�
   try { save(await buildFile(S.p, S.res, (k, n) => { $("#dlText").textContent = `กำลังเขียนไฟล์ ${Math.round((100 * k) / n)}%`; }), K.outName(S.p.today)); } finally { renderDownload(); }
 });
 const downloadNew = () => busy($("#newDl"), "ทำไฟล์งานใหม่ไม่สำเร็จ", async () => {
-  const B = BOXES[0], H = S.p.draftHeader, cols = [COL.key, "Location Id", COL.assign].filter((h) => findCol(H, h) >= 0);
-  save(await buildNew([B.head, ...cols], B.list().map((i) => [B.no(i), ...cols.map((h) => B.row(i)[findCol(H, h)])])), K.newName(S.p.today));
+  const B = BOXES[0];
+  save(await buildNew([B.head, ...S.p.draftHeader], B.list().map((i) => [B.no(i), ...B.row(i)])), K.newName(S.p.today));
 });
 const downloadTemplate = () => busy($("#tpl"), "ทำ Template ไม่สำเร็จ", async () => save(await buildTemplate(), "completedContract Template.xlsx"));
 

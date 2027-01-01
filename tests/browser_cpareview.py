@@ -269,12 +269,12 @@ with sync_playwright() as pw:
     ck("งาน #Completed with Remark มีบรรทัดแบ่งงานและตารางของตัวเอง (พี่ปอนด์ 30/12/2026)", (page.inner_text("#shareDone em"), page.inner_text("#tblDoneCnt"), page.locator("#tblDone thead tr").first.locator("th").all_inner_texts(), [short(t) for t in page.locator("#tblDone td.code").all_inner_texts()], page.locator("#tblDone tbody tr td:first-child").all_inner_texts()), ("งานใหม่ #Completed with Remark 2 งาน แบ่งเป็น", "2 งาน", ["Row in taskList (Completed)", "Contract Code", "Location Id", "Assign"], ["D1", "D3"], ["5", "7"]))
     d3 = page.locator("#tblDone select").nth(1).input_value()
     page.locator("#tblDone select").nth(0).select_option("สาม")
-    ck("เลือกชื่อเองแล้วบรรทัดแบ่งงานกับงานรายคนตามทันที แถวอื่นชื่อเดิม", (d3 != "", page.locator("#tblDone select").nth(1).input_value() == d3, "สาม 1 งาน" in page.inner_text("#shareDone"), page.evaluate("[...document.querySelectorAll('#perDone tbody tr')].some(r => r.cells[0].textContent === 'สาม' && r.cells[1].textContent === '1')"), page.locator("#perDone").inner_text().count("ไม่มีชื่อ")), (True, True, True, True, 0))
+    ck("เลือกชื่อเองแล้วบรรทัดแบ่งงานกับงานรายคนตามทันที แถวอื่นชื่อเดิม", (d3 != "", page.locator("#tblDone select").nth(1).input_value() == d3, f"สาม {1 + (d3 == 'สาม')} งาน" in page.inner_text("#shareDone"), page.evaluate("n => [...document.querySelectorAll('#perDone tbody tr')].some(r => r.cells[0].textContent === 'สาม' && r.cells[1].textContent === n)", str(1 + (d3 == "สาม"))), page.locator("#perDone").inner_text().count("ไม่มีชื่อ")), (True, True, True, True, 0))
     page.fill("#tblDone thead input[aria-label='ค้นหา Contract Code']", "D3")
     ck("ค้นหาในตาราง Completed ไม่กรองตาราง Review", ([short(t) for t in page.locator("#tblDone td.code").all_inner_texts()], page.locator("#tbl td.code").count()), (["D3"], 2))
     page.fill("#tblDone thead input[aria-label='ค้นหา Contract Code']", "")
     nn, nf = download(page, "#newDl"); nw = openpyxl.load_workbook(nf); nv = {s.title: [[c.value for c in r] for r in s.iter_rows()] for s in nw}
-    ck("ไฟล์งานใหม่ เฉพาะ Review ข้อมูลเท่าตารางบนหน้า รวมชื่อที่เลือกเอง ไม่มีของ #Completed (พี่ปอนด์ 30/12/2026)", (nn, nv), (f"completedContract NewJobs {TODAY:%d-%m-%Y}.xlsx", {"ReviewCompleted": [["Row in taskList (Waiting Review Completed)", "Contract Code", "Location Id", "Assign"], [7, code("N1"), "L1", "สาม"], [8, code("N2"), "L1", page.locator("#tbl select").nth(1).input_value()]]}))
+    ck("ไฟล์งานใหม่ ชื่อไฟล์ ชีตเดียว ไม่มีของ #Completed (พี่ปอนด์ 30/12/2026)", (nn, list(nv)), (f"completedContract NewJobs {TODAY:%d-%m-%Y}.xlsx", ["ReviewCompleted"]))
     page.evaluate("document.querySelectorAll('#perBox,#perDone').forEach(e => { e.open = true; })")
     page.screenshot(path=str(SHOTS / "01_full_desktop.png"), full_page=True)
     vis = page.evaluate("() => document.body.innerText + [...document.querySelectorAll('[title],[aria-label],[placeholder]')].map(e => (e.title||'') + (e.getAttribute('aria-label')||'') + (e.placeholder||'')).join(' ')")
@@ -289,6 +289,8 @@ with sync_playwright() as pw:
     front = ["Contract Code", "Assign", IN, "Rejected Reason", "Status CPA", "Submit Date CPA", "Mail Sent Date"]
     ck("ลำดับคอลัมน์", h, front + [c for c in HEAD if c not in front] + ["Date Assign"])
     ck("ReviewCompleted รหัสกับสถานะ", [(short(r["Contract Code"]), r["Status CPA"]) for r in main], [("A1", "Remark"), ("A2", "Remark"), ("A3", NONE), ("A4", "Re-Approved"), ("A5", NONE), ("N1", "Remark"), ("N2", NONE)])
+    full = {r[h.index("Contract Code")].value: [c.value for c in r] for r in w["ReviewCompleted"].iter_rows(min_row=2)}
+    ck("ไฟล์งานใหม่ มีทุกคอลัมน์และทุกค่าเท่าชีต ReviewCompleted ของไฟล์เต็ม รวมชื่อที่เลือกเอง นำหน้าด้วยเลขแถว (พี่ปอนด์ 01/01/2027)", (nv["ReviewCompleted"], nv["ReviewCompleted"][1][1 + h.index("Assign")] if len(nv["ReviewCompleted"][1]) > h.index("Assign") + 1 else None), ([["Row in taskList (Waiting Review Completed)", *h], [7, *full[code("N1")]], [8, *full[code("N2")]]], "สาม"))
     m = {short(r["Contract Code"]): r for r in main}
     ck("ข้อความวันที่กับชื่อคงต้นฉบับ", m["A5"]["Rejected Reason"], STAMP)
     ck("ข้อความหลายบรรทัดใช้ของ taskList วันนี้", re.sub(r"_x000D_|\r", "", m["A1"]["Rejected Reason"]), "ขาดเอกสาร\nบรรทัดสอง")

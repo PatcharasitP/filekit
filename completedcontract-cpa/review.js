@@ -92,6 +92,14 @@ async function readSheets(file) {
 
 /* ── ไฟล์ผิด ─────────────────────────────────────────────── */
 function showErr(msg) { const e = $("#err"); e.textContent = msg || ""; e.hidden = !msg; }
+/** ปุ่มอยู่ล่างสุดแต่ข้อความอยู่บนสุด กดแล้วล้มต้องพาไปเห็นข้อความ (02/01/2027) */
+function failJob(msg) {
+  showErr(msg);
+  S.errFrom = "job";
+  const r = $("#err").getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) $("#err").scrollIntoView({ block: "center" });
+}
+const clearJob = () => { if (S.errFrom === "job") { showErr(""); S.errFrom = null; } };
 class Rejected extends Error {
   constructor(file, sheets, swap = null) { super("rejected"); Object.assign(this, { file, sheets, swap }); }
 }
@@ -370,7 +378,8 @@ function save(blob, name) {
 }
 async function busy(btn, failMsg, f) {
   btn.disabled = true;
-  try { await f(); } catch (e) { showErr(`${failMsg} ${e.message || e}`); }
+  clearJob();
+  try { await f(); } catch (e) { failJob(`${failMsg} ${e.message || e}`); }
   btn.disabled = false;
 }
 const download = () => busy($("#dl"), "เขียนไฟล์ไม่สำเร็จ", async () => {

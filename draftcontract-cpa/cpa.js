@@ -132,6 +132,15 @@ function showErr(msg) {
   e.hidden = !msg;
 }
 
+/** ปุ่มอยู่ล่างสุดแต่ข้อความอยู่บนสุด กดแล้วล้มต้องพาไปเห็นข้อความ (02/01/2027) */
+function failJob(msg) {
+  showErr(msg);
+  S.errFrom = "job";
+  const r = $("#err").getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) $("#err").scrollIntoView({ block: "center" });
+}
+const clearJob = () => { if (S.errFrom === "job") { showErr(""); S.errFrom = null; } };
+
 /* ไฟล์ผิดรูปแบบ (พี่ปอนด์ 04/12/2026 แบบ PV Desk): ตีกลับทั้งไฟล์ บอกจุดผิดสั้น ๆ และให้โหลดไฟล์บอกจุดผิด
    ไฟล์บอกจุดผิด = ไฟล์เดิมทุกแถวที่ตำแหน่งแถวเดิม ต่อด้วยคอลัมน์ ERROR (Row N: ข้อความ) และชีตกติกาว่าคอลัมน์ไหนบังคับ */
 class Rejected extends Error {
@@ -747,12 +756,13 @@ async function drawDay(rep) {
 async function downloadImage() {
   const btn = $("#img");
   btn.disabled = true;
+  clearJob();
   try {
     const blob = await drawDay(dayReport(S.p, S.res.rows, people().names));
     const a = el("a", { href: URL.createObjectURL(blob), download: outName(S.p.today).replace(/\.xlsx$/, ".png") });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-  } catch (e) { showErr("ทำรูปไม่สำเร็จ " + (e.message || e)); }
+  } catch (e) { failJob("ทำรูปไม่สำเร็จ " + (e.message || e)); }
   btn.disabled = false;
 }
 
@@ -823,13 +833,14 @@ async function undoSave() {
 async function download() {
   const btn = $("#dl");
   btn.disabled = true;
+  clearJob();
   try {
     const blob = await buildFile(S.p, S.res, (k, n) => { $("#dlText").textContent = `กำลังเขียนไฟล์ ${Math.round((100 * k) / n)}%`; });
     renderDownload();
     const a = el("a", { href: URL.createObjectURL(blob), download: outName(S.p.today) });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-  } catch (e) { showErr("เขียนไฟล์ไม่สำเร็จ " + (e.message || e)); }
+  } catch (e) { failJob("เขียนไฟล์ไม่สำเร็จ " + (e.message || e)); renderDownload(); }
   btn.disabled = false;
 }
 

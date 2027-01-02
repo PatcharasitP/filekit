@@ -107,6 +107,11 @@ export function serialDate(n, d1904) {
   const u = new Date(ms);
   return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds());
 }
+/* ค่าที่ซ้ำใช้ตัวเดียวกันทั้งไฟล์ : ล้านแถวมีวันที่จริงไม่กี่ร้อยวัน เดิมสร้าง Date ใหม่ทุกช่อง (หลายล้านชิ้น)
+   Date ที่ได้จึงเป็นตัวเดียวกันหลายช่อง ‼️ ห้ามเรียก set ใด ๆ บนค่านี้ (tests/xlsxread_mem.test.mjs เฝ้าอยู่) */
+export const memo = (make, cap = 65536) => { const m = new Map(); return (k) => { let v = m.get(k); if (v === undefined) { v = make(k); if (m.size < cap) m.set(k, v); } return v; }; };
+/* ตัดจากข้อความก้อนใหญ่ได้สตริงที่ยังเกาะก้อนนั้นไว้ (V8 sliced string ตั้งแต่ 13 ตัวอักษร) ต้องคัดลอกให้ขาด ก้อนใหญ่จึงคืนแรม */
+const own = (s) => (s.length < 13 ? s : JSON.parse(JSON.stringify(s)));
 const colNo = (ref) => { let n = 0, i = 0; for (; i < ref.length; i++) { const c = ref.charCodeAt(i); if (c < 65 || c > 90) break; n = n * 26 + c - 64; } return n - 1; };
 
 /**
@@ -132,6 +137,7 @@ export async function readWorkbook(blob, { sheets: want, onProgress, errorText =
   const dates = await dateStyles(blob, idx);
   /* ‼️ ข้อความที่ตัดจากก้อน XML ยังเกาะก้อนใหญ่ไว้ (V8 sliced string) ก้อนจึงไม่ถูกคืนหน่วยความจำ
      ค่าซ้ำ (ชื่อคน สถานะ ผู้รับเหมา) ใช้สตริงเดียวกัน และคัดลอกแยกจากก้อนตอนเจอครั้งแรก (วัด 05/12/2026 ใน evidence cpa-scale) */
+  const dateOf = memo((n) => serialDate(n, d1904));
   const pool = new Map();
   const keep = (s) => {
     const hit = pool.get(s);
@@ -174,7 +180,7 @@ export async function readWorkbook(blob, { sheets: want, onProgress, errorText =
                 else if (t === "str") val = unx(unxml(raw));
                 else if (t === "b") val = raw === "1" || raw === "true";
                 else if (t === "d") { const dd = new Date(raw); val = Number.isNaN(dd.getTime()) ? unxml(raw) : new Date(dd.getUTCFullYear(), dd.getUTCMonth(), dd.getUTCDate(), dd.getUTCHours(), dd.getUTCMinutes(), dd.getUTCSeconds()); }
-                else { const n = +raw; const s = attr(a, "s"); val = s && dates.has(+s) && Number.isFinite(n) ? serialDate(n, d1904) : n; }
+                else { const n = +raw; const s = attr(a, "s"); val = s && dates.has(+s) && Number.isFinite(n) ? dateOf(n) : n; }
               }
             }
             if (val !== null && val !== "") { while (v.length < c) v.push(null); v[c] = typeof val === "string" ? keep(val) : val; }
@@ -215,7 +221,16 @@ export async function parseCsv(text, sep) {
   const out = [];
   let row = [], f = "", i = 0, q = false, r = 1;
   const n = text.length;
-  const push = () => { row.push(f); f = ""; };
+  const pools = []; // ต่อคอลัมน์ : คอลัมน์ที่ไม่ซ้ำเลย (รหัสสัญญา) เต็มแล้วเลิกค้น เหลือแค่คัดลอก
+  const keep = (s, c) => {
+    if (s === "") return s;
+    const p = pools[c] || (pools[c] = new Map());
+    const hit = p.size < 65536 || p.hits > p.size ? p.get(s) : undefined;
+    if (hit !== undefined) { p.hits = (p.hits || 0) + 1; return hit; }
+    const v = own(s); if (p.size < 65536) p.set(v, v);
+    return v;
+  };
+  const push = () => { row.push(keep(f, row.length)); f = ""; };
   const end = () => { push(); if (!(row.length === 1 && row[0] === "")) out.push({ r, v: row }); row = []; r++; };
   while (i < n) {
     const ch = text.charCodeAt(i);

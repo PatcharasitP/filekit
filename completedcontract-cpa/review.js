@@ -33,11 +33,14 @@ const S = { task: null, completed: null, doneBad: false, src: null, p: null, see
 
 /* ── อ่านไฟล์ ─────────────────────────────────────────────── */
 const NUM = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
+/* วันเดียวกันใช้ Date ตัวเดียวกัน ล้านแถวมีวันจริงไม่กี่ร้อยวัน ‼️ ห้ามเรียก set ใด ๆ บนค่าที่ได้ */
+const DAYS = new Map();
+const dayOf = (t) => { let d = DAYS.get(t); if (!d && (d = K.isoDate(t)) && DAYS.size < 65536) DAYS.set(t, d); return d; };
 function cellFromCsv(v) {
   if (typeof v !== "string") return v;
   const t = v.trim();
   if (t === "") return null;
-  return K.isoDate(t) || (NUM.test(t) ? Number(t) : v); // ปี พ.ศ. แปลงเป็น ค.ศ. ใน isoDate
+  return dayOf(t) || (NUM.test(t) ? Number(t) : v); // ปี พ.ศ. แปลงเป็น ค.ศ. ใน isoDate
 }
 /* list = [{ r: เลขแถว Excel, v: [ค่า] }] หัวคือแถวแรกที่มีค่า (ไฟล์ของทีมแถว 1 ว่าง) ; คอลัมน์ ERROR จากไฟล์ Error ของหน้านี้ตัดทิ้ง */
 function tableFrom(list, csv) {
@@ -56,7 +59,7 @@ function tableFrom(list, csv) {
 }
 const XLS_ERR = { 0: "#NULL!", 7: "#DIV/0!", 15: "#VALUE!", 23: "#REF!", 29: "#NAME?", 36: "#NUM!", 42: "#N/A" };
 async function readSheets(file) {
-  const buf = new Uint8Array(await file.arrayBuffer());
+  let buf = new Uint8Array(await file.arrayBuffer());
   if (new TextDecoder().decode(buf.subarray(0, 18)) === "[InternetShortcut]")
     throw new Error(`${file.name} เป็นแค่ลิงก์ไปไฟล์บนเว็บ ไม่ใช่ไฟล์ Excel บน SharePoint ให้กด Add shortcut ที่โฟลเดอร์ แล้วแนบไฟล์จากโฟลเดอร์นั้นใน OneDrive`);
   assertSheetBytes(buf, file);
@@ -65,6 +68,7 @@ async function readSheets(file) {
   const csv = ["csv", "txt", "tsv"].includes(ext);
   if (csv) {
     const text = smartDecode(buf).text;
+    buf = null; // ไฟล์หลายร้อย MB ไม่ต้องถือไว้คู่กับข้อความ
     book = [{ name: "Sheet1", rows: await parseCsv(text, csvSep(text, ext)) }];
   } else if (buf[0] === 0x50 && buf[1] === 0x4b) book = await readWorkbook(new Blob([buf]), { errorText: true }); // #N/A คงเป็นข้อความ ไม่หายเงียบ
   else { // .xls รุ่นเก่า

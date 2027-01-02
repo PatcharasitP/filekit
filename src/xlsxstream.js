@@ -96,6 +96,7 @@ async function* sheetXml(sh, rels) {
   const bold = sh.boldRows ? new Set(sh.boldRows) : null;   // เลขแถวข้อมูลเริ่ม 0
   const errAt = sh.errCells || null;                          // Map แถวข้อมูล -> เลขคอลัมน์ที่ระบายแดง
   const map = sh.map || null;                                 // คอลัมน์ c ของไฟล์มาจาก r[map[c]] ไม่ต้องสร้างสำเนาแถวเพื่อเรียงคอลัมน์
+  const tail = sh.tail || null, last = tail ? header.length - 1 : -1; // ค่าของคอลัมน์สุดท้ายรายแถว เก็บแยก ไม่ต้องสร้างสำเนาแถวเพื่อเติมช่องเดียว
   const trim = !!sh.blankSpaces;                              // ข้อความที่มีแต่ช่องว่างเขียนเป็นช่องว่าง (PivotTable นับว่ามีค่า)
   const BATCH = 2000;
   for (let i = 0; i < rows.length; i += BATCH) {
@@ -105,7 +106,7 @@ async function* sheetXml(sh, rels) {
       const r = rows[k], rn = k + 2, st = bold && bold.has(k) ? S.bold : 0, ec = errAt ? errAt.get(k) : undefined;
       let cells = "";
       for (let c = 0; c < header.length; c++) {
-        let v = r[map ? map[c] : c];
+        let v = c === last ? tail[k] : r[map ? map[c] : c];
         if (trim && typeof v === "string" && v.trim() === "") v = null;
         cells += cellXml(letters[c] + rn, v, c === ec ? S.err : st);
       }

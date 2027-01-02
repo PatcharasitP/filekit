@@ -16,8 +16,9 @@ const widths = (header, rows) => header.map((h, c) => {
 const UNSAFE = new Date(1900, 2, 1); // วันที่ก่อนนี้ตัวเขียนไฟล์เขียนเป็นเลขวันไม่ได้ เขียนเป็นข้อความที่ตาเห็น
 const rawCell = (v) => (typeof v === "string" ? v.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_").replace(/\r/g, "_x000D_") : v instanceof Date && v < UNSAFE ? K.showValue(v) : v);
 const rawText = (r) => (r.some((v) => (typeof v === "string" && (v.includes("\r") || v.includes("_x"))) || (v instanceof Date && v < UNSAFE)) ? r.map(rawCell) : r);
-function dataSheet(name, header, rows, dropdown) {
-  const sh = { name, header, rows: rows.map(rawText), cols: widths(header, rows), blankSpaces: true, autofilter: true, headStyles: header.map(tone) };
+function dataSheet(name, header, rows, dropdown, tail = null) { // tail = ค่าคอลัมน์สุดท้ายรายแถว
+  const cols = tail ? [...widths(header.slice(0, -1), rows), ...widths(header.slice(-1), tail.slice(0, 2000).map((v) => [v]))] : widths(header, rows);
+  const sh = { name, header, rows: rows.map(rawText), ...(tail ? { tail: tail.map(rawCell) } : {}), cols, blankSpaces: true, autofilter: true, headStyles: header.map(tone) };
   if (dropdown) {
     const toRow = Math.min(1048576, Math.max(5000, rows.length + 1000));
     sh.validations = [{ col: header.indexOf(COL.status), type: "list", list: dropdown, title: COL.status, error: `เลือกจากรายการ ${dropdown.join(", ")} หรือเว้นว่าง`, toRow },
@@ -43,7 +44,7 @@ function summarySheet(name, src, tname, dateName, pick, no) {
 }
 const colName = (c) => { let s = ""; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 function book(H, rows, completedRows, HH, historyRows, jobType = []) {
-  const main = dataSheet(SHEETS.main, H, rows, STATUS_CPA), done = dataSheet(SHEETS.completed, [...H, COL.job], completedRows.map((r, i) => [...r, jobType[i] ?? null]), STATUS_REMARK), hist = dataSheet(SHEETS.history, HH, historyRows, null);
+  const main = dataSheet(SHEETS.main, H, rows, STATUS_CPA), done = dataSheet(SHEETS.completed, [...H, COL.job], completedRows, STATUS_REMARK, completedRows.map((_, i) => jobType[i] ?? null)), hist = dataSheet(SHEETS.history, HH, historyRows, null);
   return [main, summarySheet(SHEETS.sumMain, main, "tblReviewCompleted", SUBMIT_IN, "blank", 1), done, summarySheet(SHEETS.sumCompleted, done, "tblCompletedRemark", SUBMIT_IN, "blank", 2),
     hist, summarySheet(SHEETS.sumHistory, hist, "tblHistory", COL.submit, "filled", 3), { name: SHEETS.help, header: HELP_HEAD, rows: K.helpRows([...H, COL.job, ...HH.slice(H.length)]), cols: HELP_COLS }];
 }

@@ -31,11 +31,14 @@ const S = { task: null, draftSheets: null, p: null, seed: (Date.now() % 1e9) | 0
 const NUM = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
 /* ‼️ CSV ของ SMT เขียนวันที่เป็น 2026-03-01 ถ้าให้ SheetJS แปลงเอง ได้เที่ยงคืน UTC ซึ่งในไทยคือ 07:00
    ลงไฟล์แล้ว Excel โชว์เวลาติดมา และเครื่องที่อยู่โซนติดลบได้วันก่อนหน้า (ลองใน node 03/12/2026) จึงอ่านเป็นข้อความแล้วแปลงเอง */
+/* วันเดียวกันใช้ Date ตัวเดียวกัน ล้านแถวมีวันจริงไม่กี่ร้อยวัน ‼️ ห้ามเรียก set ใด ๆ บนค่าที่ได้ */
+const DAYS = new Map();
+const dayOf = (t) => { let d = DAYS.get(t); if (!d && (d = isoDate(t)) && DAYS.size < 65536) DAYS.set(t, d); return d; };
 function cellFromCsv(v) {
   if (typeof v !== "string") return v;
   const t = v.trim();
   if (t === "") return null;
-  const day = isoDate(t); // ปี พ.ศ. แปลงเป็น ค.ศ. ในตัว (พี่ปอนด์สั่ง 04/12/2026)
+  const day = dayOf(t); // ปี พ.ศ. แปลงเป็น ค.ศ. ในตัว (พี่ปอนด์สั่ง 04/12/2026)
   if (day) return day;
   if (NUM.test(t)) return Number(t);
   return v;

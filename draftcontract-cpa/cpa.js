@@ -192,25 +192,38 @@ async function downloadErrors(r) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+/* กากบาทเอาไฟล์ออก แบบหน้า Completed (พี่ปอนด์ 02/01/2027) */
+const CLEAR = { "#dropTask": () => { S.task = null; }, "#dropDraft": () => { S.draftSheets = null; } };
+function removeFile(id) {
+  const box = $(id);
+  CLEAR[id](); delete S.handles[id]; S.overrides = {}; S.tblOpen = undefined; S.tblQ = {};
+  box.classList.remove("done", "bad"); box.title = "";
+  box.querySelector("[data-file]").textContent = "";
+  box.querySelector("input").value = "";
+  if (S.errFrom === id) { showErr(""); S.errFrom = null; }
+  clearJob();
+  refresh();
+}
 function setupDrop(id, onFile) {
   const box = $(id);
   const input = box.querySelector("input");
   const take = async (file, handle = null) => {
     if (!file) return;
     S.handles[id] = handle;           // ที่จับไฟล์บนเครื่อง ใช้บันทึกทับ ; เลือกผ่านช่องเลือกไฟล์แบบเดิมไม่มี
+    clearJob();
     box.classList.remove("done", "bad");
     S.overrides = {}; S.tblOpen = undefined; S.tblQ = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวรอบก่อนไม่เกี่ยวกับไฟล์ใหม่ (เห็นจากภาพรอบสอง 03/12/2026 แถวขึ้น แก้ชื่อเอง ค้าง)
     box.querySelector("[data-file]").textContent = "กำลังอ่าน " + file.name;
     try {
-      await onFile(file);
+      const n = await onFile(file);
       box.classList.add("done");
-      box.querySelector("[data-file]").textContent = "แนบแล้ว " + size(file.size); // บอกขนาดแทนชื่อที่ซ้ำหัวช่อง (พี่ปอนด์ 04/12/2026)
+      box.querySelector("[data-file]").textContent = `แนบแล้ว ${fmt(n)} แถว, ${size(file.size)}`; // จำนวนแถวแบบหน้า Completed (พี่ปอนด์ 02/01/2027)
       box.title = file.name;
       if (S.errFrom === id) { showErr(""); S.errFrom = null; } // ล้างข้อความเฉพาะของช่องนี้ ใส่อีกช่องถูกต้องไม่ลบคำเตือนของช่องที่ยังผิด
     } catch (e) {
       S.errFrom = id;
       box.classList.add("bad");
-      box.querySelector("[data-file]").textContent = e instanceof Rejected ? "" : file.name;
+      box.querySelector("[data-file]").textContent = file.name; // กากบาทอยู่ต่อท้ายชื่อไฟล์
       box.title = file.name;
       if (e instanceof Rejected) showReject(e); else showErr(e.message || String(e));
     }
@@ -855,16 +868,19 @@ setupDrop("#dropTask", async (f) => {
   const c = checkFile("task", t.header, t.rows, t.rowNos);
   if (c.missing.length || c.errors.length) throw new Rejected("task", f.name, t, c);
   S.task = t;
+  return t.rows.length;
 });
 setupDrop("#dropDraft", async (f) => {
   const sheets = await readSheets(f);
   S.draftSheets = null;
   if (!sheets.length) throw new Error(`${f.name} ไม่มีข้อมูล`);
-  const { draft } = pickSources(sheets);
+  const { draft, history } = pickSources(sheets);
   const c = checkFile("draft", draft.header, draft.rows, draft.rowNos);
   if (c.missing.length || c.errors.length) throw new Rejected("draft", f.name, draft, c);
   S.draftSheets = sheets.filter((s) => findCol(s.header, COL.key) >= 0);
+  return draft.rows.length + (history ? history.rows.length : 0);
 });
+for (const id of Object.keys(CLEAR)) $(id + " .off").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); removeFile(id); });
 const addName = () => {
   const v = $("#newName").value.trim();
   if (!v) return;

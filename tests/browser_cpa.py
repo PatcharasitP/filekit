@@ -121,7 +121,13 @@ with sync_playwright() as pw:
     def _size(path):
         n = os.path.getsize(path)
         return f"{max(1, int(n / 1024 + 0.5))} KB" if n < 1048576 else f"{n / 1048576:.1f} MB"
-    ck("แนบแล้วบอกขนาดไฟล์ใต้ช่อง ไม่ซ้ำชื่อไฟล์ (พี่ปอนด์ 04/12/2026)", [page.inner_text("#dropTask [data-file]") if page.is_visible("#dropTask [data-file]") else None, page.inner_text("#dropDraft [data-file]") if page.is_visible("#dropDraft [data-file]") else None], ["แนบแล้ว " + _size(TASK), "แนบแล้ว " + _size(DRAFT)])
+    def _rows(path):   # นับเองจากไฟล์ ไม่ใช้ตัวเลขบนหน้า: แถวที่มีรหัสสัญญา ทุกชีตที่หน้าใช้ (Draft กับ History)
+        if path.suffix == ".csv":
+            return len(list(csv.reader(path.open(encoding="utf-8-sig")))) - 1
+        return sum(1 for w in openpyxl.load_workbook(path).worksheets if w.title in ("Draft", "History") for r in w.iter_rows(min_row=2, values_only=True) if any("-C0" in str(v) for v in r))
+    _want = [f"แนบแล้ว {_rows(p)} แถว, {_size(p)}" for p in (TASK, DRAFT)]
+    print("      นับจากไฟล์", _want)
+    ck("แนบแล้วบอกจำนวนแถวกับขนาดไฟล์ใต้ช่อง แบบหน้า Completed (พี่ปอนด์ 02/01/2027) ไม่ซ้ำชื่อไฟล์ (พี่ปอนด์ 04/12/2026)", [page.inner_text("#dropTask [data-file]") if page.is_visible("#dropTask [data-file]") else None, page.inner_text("#dropDraft [data-file]") if page.is_visible("#dropDraft [data-file]") else None], _want)
     ck("ไม่มีบรรทัดท้ายหน้า (พี่ปอนด์สั่งเอาออก 04/12/2026)", page.locator("footer").count(), 0)
     ck("หัวช่องใส่ไฟล์ไม่มีเครื่องหมายถูกต่อท้าย (พี่ปอนด์ 04/12/2026)", page.evaluate("() => [...document.querySelectorAll('.drop .t')].map(e => getComputedStyle(e, '::after').content)"), ["none", "none"])
     ck("ขั้นสรุปมี 3 กลุ่ม งาน ประวัติ และงานรายคน (พี่ปอนด์ 04/12/2026)", page.locator("#chips .group > .gl, #chips .group > details > summary > .gl").all_inner_texts(), ["งาน", "ประวัติ", "งานรายคน"])

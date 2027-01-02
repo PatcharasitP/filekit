@@ -1,4 +1,4 @@
-# ข้อความผิดของหน้า CPA สองหน้า ต้องอยู่ในจอที่คนกำลังมอง (02/01/2027)
+# หน้า CPA สองหน้า: ข้อความผิดต้องอยู่ในจอที่คนกำลังมอง และเอาไฟล์ที่แนบออกได้ (02/01/2027)
 # ที่มา: ไฟล์เกินขีด Excel บนเว็บจริง ข้อความเตือนขึ้นด้านบนหน้า แต่ปุ่มดาวน์โหลดอยู่ล่างสุด คนกดแล้วเห็นเหมือนไม่มีอะไรเกิดขึ้น
 # ถ้าผิดจะรู้ได้ยังไง: วัดกรอบข้อความเทียบขอบจอหลังกดปุ่มจริง ทั้งจอคอมและมือถือ ; ทำให้เขียนไฟล์ล้มด้วยการบังคับ Blob โยนข้อผิด (ล้มระหว่างสร้างไฟล์ จุดเดียวกับไฟล์เกินขีด)
 # รัน: tests/run.sh browser_cpaerr   (ฐาน URL มาจาก FK_BASE fkui.BASE อ่านให้)
@@ -39,6 +39,7 @@ with sync_playwright() as pw:
         for dev, vp in (("คอม", {"width": 1280, "height": 720}), ("มือถือ", {"width": 390, "height": 740})):
             print(f"\n━━ {name} {dev} ━━")
             page = br.new_context(accept_downloads=True, viewport=vp).new_page()
+            page.add_init_script("window.__pick = 0; window.showOpenFilePicker = () => { window.__pick++; return Promise.reject(new DOMException('x', 'AbortError')); };")
             page.goto(fkui.BASE + path)
             page.wait_for_function("() => document.documentElement.dataset.ready === '1'", timeout=15000)
             page.set_input_files(f"{box} input", str(file))
@@ -65,6 +66,29 @@ with sync_playwright() as pw:
                 page.click("#dl")
             page.wait_for_timeout(300)
             ck("กดใหม่แล้วสำเร็จ ข้อความผิดเดิมหายไป", page.is_hidden("#err"), True)
+            off = lambda b: page.click(f"{b} .off", timeout=3000)   # ไม่มีปุ่ม = ตก ไม่รอ 30 วินาที
+            put = lambda b, p_: (page.set_input_files(f"{b} input", str(p_)), page.wait_for_function(f"() => /done|bad/.test(document.querySelector('{b}').className)", timeout=15000), page.wait_for_timeout(250))
+            shown = lambda: [page.is_visible(f"{b} .off") for b in (box, prev)]
+            tall = lambda: [round(page.locator(b).bounding_box()["height"]) for b in (box, prev)]
+            prevx = TMP / f"{name}{vp['width']}.xlsx"
+            try:
+                ck("กากบาทอยู่ท้ายคำว่าแนบแล้วทุกช่องที่มีไฟล์", shown(), [True, True])
+                ck("ข้อความในช่องบอกจำนวนแถว", [" แถว, " in page.inner_text(f"{b} [data-file]") for b in (box, prev)], [True, True])
+                full = tall()
+                page.evaluate(BREAK); page.click("#dl"); page.wait_for_function("() => !document.querySelector('#err').hidden"); page.evaluate("() => { window.Blob = window.__c; }")
+                off(box)
+                ck("เอา taskList ออก ผลหาย อีกช่องคงอยู่ ข้อความเขียนไฟล์ล้มหายด้วย", (page.is_visible("#s2"), page.is_visible("#dl"), page.inner_text(f"{box} [data-file]"), shown(), page.is_hidden("#err")), (False, False, "", [False, True], True))
+                ck("กดกากบาทแล้วหน้าต่างเลือกไฟล์ไม่เปิด และกล่องไม่ยืดหด", (page.evaluate("() => window.__pick"), tall()), (0, full))
+                put(box, file)
+                ck("ใส่ไฟล์เดิมกลับ คำนวณต่อได้ทันที", (page.is_visible("#dl"), shown()), (True, [True, True]))
+                page.focus(f"{prev} .off"); page.keyboard.press("Enter"); page.wait_for_timeout(250)
+                ck("ใช้แป้นพิมพ์เอาไฟล์รอบก่อนออกได้", (page.is_visible("#dl"), shown()), (False, [True, False]))
+                put(box, prevx)
+                ck("ไฟล์ผิดช่องมีกากบาท", ("bad" in page.get_attribute(box, "class").split(), page.is_visible("#err"), shown()[0]), (True, True, True))
+                off(box)
+                ck("เอาไฟล์ผิดออก ช่องกลับเป็นปกติ ข้อความผิดหาย", ("bad" in page.get_attribute(box, "class").split(), page.is_hidden("#err"), shown()), (False, True, [False, False]))
+            except Exception as e:
+                ck("ปุ่มเอาไฟล์ออก ทำได้จนจบ", str(e).split("\n")[0][:120], "")
             page.context.close()
     br.close()
 print(f"\nผ่าน {passed} ข้อ, ตก {len(failed)} ข้อ")

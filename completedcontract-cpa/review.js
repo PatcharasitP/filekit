@@ -140,6 +140,7 @@ function removeFile(id) {
   box.querySelector("[data-file]").textContent = "";
   box.querySelector("input").value = "";
   if (S.errFrom === id) { showErr(""); S.errFrom = null; }
+  clearJob();
   refresh();
 }
 const canSave = typeof window.showOpenFilePicker === "function"; // Chrome Edge บนคอม บันทึกทับไฟล์ที่แนบได้
@@ -150,6 +151,7 @@ function setupDrop(id, onFile) {
     if (!file) return;
     if (locked()) { showErr(LOCKED); return; }
     S.handles[id] = handle;
+    clearJob();
     box.classList.remove("done", "bad");
     S.overrides = {}; S.picks = {}; S.open = {}; S.tblQ = {}; // เปลี่ยนไฟล์แล้วชื่อที่แก้รายแถวไม่เกี่ยวกับไฟล์ใหม่
     label.textContent = "กำลังอ่าน " + file.name;
